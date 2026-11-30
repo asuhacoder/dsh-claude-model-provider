@@ -85,6 +85,8 @@ export interface Config {
   profileRef?: string
   portableColdStart?: boolean
   maxGenerations?: number
+  sessionMaxGenerationsFile?: string
+  maxSessionGenerations?: number
   stateDirectory?: string
   requestTimeoutMs?: number
   queueTimeoutMs?: number
@@ -115,6 +117,8 @@ export const Config: z<Config> = z.object({
   profileRef: z.string().default('default'),
   portableColdStart: z.boolean().default(false),
   maxGenerations: z.number().min(1).max(1000).default(50),
+  sessionMaxGenerationsFile: z.string().default(''),
+  maxSessionGenerations: z.number().min(1).max(1000),
   stateDirectory: z.string().default(''),
   requestTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(600000),
   queueTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS).default(120000),
@@ -137,6 +141,8 @@ export interface ResolvedConfig {
   readonly profileRef: string
   readonly portableColdStart: boolean
   readonly maxGenerations: number
+  readonly sessionMaxGenerationsFile: string
+  readonly maxSessionGenerations: number
   readonly stateDirectory: string
   readonly requestTimeoutMs: number
   readonly queueTimeoutMs: number
@@ -181,6 +187,13 @@ function validatePassEnv(entries: readonly string[]): readonly string[] {
   return Object.freeze(checked)
 }
 
+function validateSessionMaxGenerationsFile(path: string): string {
+  if (path !== '' && !isAbsolute(path)) {
+    throw invalidConfig('sessionMaxGenerationsFile must be empty or an absolute path')
+  }
+  return path
+}
+
 export function resolveConfig(input: Config = {}): ResolvedConfig {
   let parsed: Required<Config>
   try {
@@ -208,6 +221,8 @@ export function resolveConfig(input: Config = {}): ResolvedConfig {
     profileRef: parsed.profileRef,
     portableColdStart: parsed.portableColdStart,
     maxGenerations: parsed.maxGenerations,
+    sessionMaxGenerationsFile: validateSessionMaxGenerationsFile(parsed.sessionMaxGenerationsFile),
+    maxSessionGenerations: parsed.maxSessionGenerations ?? parsed.maxGenerations,
     stateDirectory: parsed.stateDirectory,
     requestTimeoutMs: parsed.requestTimeoutMs,
     queueTimeoutMs: parsed.queueTimeoutMs,

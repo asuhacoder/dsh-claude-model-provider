@@ -59,6 +59,17 @@ DSHへClaudeの履歴容量を伝え、要約要求の `maxTokens` に対応し�
 
 コンピュータ使用ワークフローでは100-500が一般的です。値が大きいほど暴走セッションのリスクが増すため、長時間タスクには明示的な継続プロンプトの使用を検討してください。Claude SDKは現在自動継続をサポートしていません。`CLAUDE_MAX_TURNS` に達した場合、ユーザーは継続メッセージを送信する必要があります。自動継続の実装は技術的には可能ですが、安全上のリスクがあるため保留しています。
 
+特定のDSHセッションだけ上限を上げるには、`sessionMaxGenerationsFile`（既定 `''` で無効）にDSHセッションIDをキーとするJSONファイルの絶対パスを、`maxSessionGenerations`（1-1000、既定は `maxGenerations` と同じ値）にセッション単位で許す最大値を設定します。ファイルは新しいSDKクエリを始めるたびに読み直すため、DSHを再起動せずにエントリが反映されます。登録されたセッションは `min(entry.maxGenerations, maxSessionGenerations)` ターンで動きます。ファイルがない・読めない、JSONが不正、エントリが不正、未登録のセッションの場合は `maxGenerations` に戻ります。`debug` が有効なら戻った理由をログに出します。
+
+```typescript
+{
+  maxGenerations: 200,
+  maxSessionGenerations: 400,
+  sessionMaxGenerationsFile: '/absolute/path/claude-session-max-generations.json'
+}
+// ファイル: { "session-1a2b...": { "maxGenerations": 400, "createdAt": "2026-11-30T05:40:00Z" } }
+```
+
 管理CLIの実行権限・リンク経由の起動を修正し、DSHプロセス外でも必要なJavaScript依存を解決できる配布形式にしました。インストール先・実行ディレクトリからDSHプロファイルを判定し、合成済み設定の保存先を使用します。別の場所から実行する場合は `--dsh-profile web`、明示する場合は `--state /absolute/private/state` を指定します。プロファイル解決に失敗したときは別の保存先へ勝手に切り替えません。`accounts list` に使用中の保存先が表示されます。
 
 再検証用の `test:live:interruption` は、追加使用量OFFの確認が記録済みの `--state`、非公開の `--report` 保存先、`--live` を必要とします。独立した状態DBと副作用のないテストツールを使用します。実測した14回のモデル要求で、通知混在・要約・再起動・約281 KBの履歴・128トークン上限・生成回数上限からの継続が通過しました。長期連続運転、GUIの自動圧縮全経路、複数の実アカウントはこの試験の対象外です。
