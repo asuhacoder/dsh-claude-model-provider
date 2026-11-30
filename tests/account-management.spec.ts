@@ -7,7 +7,7 @@ import { AccountController } from '../src/ui/controller.js'
 import { accountRoute, registerAccountUi, actions, type ProviderRoute } from '../src/ui/rpc.js'
 import { runProviderCli } from '../src/provider-cli.js'
 import { accountModelCatalog, accountModelInfo } from '../src/models.js'
-import { type Account, RouteBlocked } from '../src/routing/types.js'
+import { type Account, RouteBlocked, subscriptionLoginRequired } from '../src/routing/types.js'
 const account = (alias = 'one'): Account => ({
   identity: 'A',
   aliases: [alias],
@@ -66,6 +66,29 @@ it('manages verified aliases, defaults, removal, unknown quota and usage without
     await c.execute('remove', { alias: 'two' })
     expect(c.status().accounts[0]?.state).toBe('DISABLED')
     expect(verify).toHaveBeenCalledTimes(4)
+  } finally {
+    s.close()
+  }
+})
+it('marks an account logged out when verify finds no official login, until a later verify succeeds', async () => {
+  const { s, c, verify } = setup()
+  try {
+    await c.execute('add', { alias: 'one', extraUsageOff: true })
+    verify.mockRejectedValueOnce(subscriptionLoginRequired('one'))
+    await expect(c.execute('verify', { alias: 'one' })).rejects.toMatchObject({
+      code: 'SUBSCRIPTION_LOGIN_REQUIRED',
+      accountLabel: 'one',
+    })
+    expect(c.status().accounts[0]?.state).toBe('LOGIN_REQUIRED')
+    expect(s.get<Account>('accounts', 'A')?.state).toBe('LOGIN_REQUIRED')
+    await c.execute('verify', { alias: 'one' })
+    expect(c.status().accounts[0]?.state).toBe('READY')
+    expect(s.get<Account>('accounts', 'A')?.state).toBe('READY')
+    verify.mockRejectedValueOnce(subscriptionLoginRequired('one'))
+    await expect(
+      c.execute('verify', { alias: 'one', profile: '/profiles/elsewhere' }),
+    ).rejects.toThrow('SUBSCRIPTION_LOGIN_REQUIRED')
+    expect(s.get<Account>('accounts', 'A')?.state).toBe('READY')
   } finally {
     s.close()
   }
