@@ -1,5 +1,6 @@
+/** LOGIN_REQUIRED: the official subscription login is gone; only a verified login clears it. */
 export type AccountState =
-  'READY' | 'DRAINING' | 'COOLDOWN' | 'AUTH_REQUIRED' | 'SUSPENDED' | 'DISABLED'
+  'READY' | 'DRAINING' | 'COOLDOWN' | 'AUTH_REQUIRED' | 'LOGIN_REQUIRED' | 'SUSPENDED' | 'DISABLED'
 export interface QuotaWindow {
   key: string
   scope: string // '*' or an exact model; observations never manufacture a quota.

@@ -49,6 +49,7 @@ const MIGRATION_REASONS: Partial<Record<string, Parameters<StickyRouter['migrate
   BOUND_ACCOUNT_COOLDOWN: 'quota',
   BOUND_ACCOUNT_UNAVAILABLE: 'unavailable',
   MODEL_CAPABILITY_UNAVAILABLE: 'capability',
+  SUBSCRIPTION_LOGIN_REQUIRED: 'unavailable',
 }
 // Stored on the account so separate headless processes share one recheck per interval.
 export const AUTH_RECHECK_INTERVAL_MS = 60_000
@@ -301,9 +302,10 @@ export class SubscriptionProvider {
         return router.route(req)
       } catch (routed) {
         if (!(routed instanceof RouteBlocked)) throw routed
+        const pin = bound ? router.store.get<Account>('accounts', bound.identity) : undefined
         const pinned = (
-          routed.code === 'BOUND_ACCOUNT_UNAVAILABLE' && bound
-            ? [router.store.get<Account>('accounts', bound.identity)]
+          routed.code === 'BOUND_ACCOUNT_UNAVAILABLE' && pin
+            ? [pin]
             : routed.code === 'POOL_UNAVAILABLE'
               ? this.accounts().filter((a) => serves(a, req.model, req.effort))
               : []
@@ -321,7 +323,12 @@ export class SubscriptionProvider {
         }
         if (restored) continue
         let error = routed
-        const reason = MIGRATION_REASONS[error.code]
+        // A login exchange in progress holds the session on its account.
+        const reason =
+          error.code === 'SUBSCRIPTION_LOGIN_REQUIRED' &&
+          (!pin || profileLoginHeld(router.store, pin.profileRef))
+            ? undefined
+            : MIGRATION_REASONS[error.code]
         if (reason !== undefined) {
           try {
             router.migrate(req, reason, true)
@@ -520,7 +527,27 @@ export class SubscriptionProvider {
           phase: 'checking-official-login',
           identity: account.identity,
         })
-        await this.#checkLogin(account, signal)
+        try {
+          await this.#checkLogin(account, signal)
+        } catch (error) {
+          if (
+            !(error instanceof RouteBlocked) ||
+            error.code !== 'SUBSCRIPTION_LOGIN_REQUIRED' ||
+            profileLoginHeld(store, account.profileRef)
+          )
+            throw error
+          router.loginRequired(account.identity)
+          evidence = collectEvidence('SUBSCRIPTION_LOGIN_REQUIRED', error)
+          recordAttempt()
+          router.release(requestId)
+          this.#capacity.notify()
+          try {
+            router.migrate({ ...req, now: this.now() }, 'unavailable', true)
+          } catch {
+            throw error
+          }
+          continue
+        }
         const current = store.get<Account>('accounts', account.identity)
         if (!current?.extraUsageOffConfirmedAt)
           throw new RouteBlocked('EXTRA_USAGE_OFF_UNCONFIRMED')

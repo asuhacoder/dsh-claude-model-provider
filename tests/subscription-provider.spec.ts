@@ -11,7 +11,8 @@ import { AccountController } from '../src/ui/controller.js'
 import { resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
 import type { Account, Binding } from '../src/routing/types.js'
-import { RouteBlocked } from '../src/routing/types.js'
+import { RouteBlocked, subscriptionLoginRequired } from '../src/routing/types.js'
+import { bindLoginGate, ProfileLoginGate } from '../src/login-exchange.js'
 import { imageOffloadRequired, transportError } from '../src/errors.js'
 import { noteFailureDetail } from '../src/failure-evidence.js'
 import type { UsageRecord } from '../src/metrics/history.js'
@@ -324,6 +325,95 @@ describe('subscription provider request boundary', () => {
     } finally {
       await p.dispose()
     }
+  })
+  describe('a pinned account whose official login is gone', () => {
+    const profiled = (id: string): Account => ({
+      ...account(id),
+      aliases: ['work-' + id.toLowerCase()],
+      profileRef: '/profiles/' + id,
+    })
+    const loggedOut = (identity: string) =>
+      fake.authenticate.mockImplementation(async (_store, _command, checked: Account) => {
+        if (checked.identity === identity) throw subscriptionLoginRequired(checked.aliases[0]!)
+      })
+    const failureOf = (chunks: StreamChunk[]) => {
+      const terminal = chunks.at(-1)
+      if (terminal?.type !== 'finish' || terminal.reason.kind !== 'error')
+        throw new Error('expected an error finish')
+      return terminal.reason.failure
+    }
+    it('completes the turn on another ready account and stops routing to it', async () => {
+      const p = provider(),
+        r = new StickyRouter(p.store)
+      r.register(profiled('A'))
+      r.register(profiled('B'))
+      try {
+        await collect(p)
+        const first = p.store.list<Binding>('bindings')[0]!
+        const other = first.identity === 'A' ? 'B' : 'A'
+        loggedOut(first.identity)
+        expect(await collect(p)).toMatchObject([{ reason: { kind: 'stop' } }])
+        const second = p.store.list<Binding>('bindings')[0]!
+        expect(second.identity).toBe(other)
+        expect(second.generation).toBe(first.generation + 1)
+        expect(second.reason).toBe('bound-account-replaced')
+        expect(fake.authenticate.mock.calls.at(-1)![2]).toMatchObject({ identity: other })
+        expect(fake.streams).toHaveBeenCalledTimes(2)
+        expect(p.store.get<Account>('accounts', first.identity)!.state).toBe('LOGIN_REQUIRED')
+        expect(p.store.list('reservations')).toEqual([])
+      } finally {
+        await p.dispose()
+      }
+    })
+    it('fails with the account alias when no other account can continue', async () => {
+      const p = provider()
+      new StickyRouter(p.store).register(profiled('A'))
+      try {
+        await collect(p)
+        loggedOut('A')
+        const failure = failureOf(await collect(p))
+        expect(failure.code).toBe('SUBSCRIPTION_LOGIN_REQUIRED')
+        expect(failure.message).toContain('work-a')
+        expect(p.store.get<Account>('accounts', 'A')!.state).toBe('LOGIN_REQUIRED')
+        expect(fake.streams).toHaveBeenCalledOnce()
+        fake.authenticate.mockClear()
+        const next = failureOf(await collect(p))
+        expect(next.code).toBe('SUBSCRIPTION_LOGIN_REQUIRED')
+        expect(next.message).toContain('work-a')
+        expect(fake.authenticate).not.toHaveBeenCalled()
+        expect(p.store.list('reservations')).toEqual([])
+      } finally {
+        await p.dispose()
+      }
+    })
+    it.each(['before routing', 'during the login check'] as const)(
+      'keeps the session on its account while that profile login is held %s',
+      async (when) => {
+        const p = provider(),
+          r = new StickyRouter(p.store),
+          gate = new ProfileLoginGate()
+        bindLoginGate(p.store, gate)
+        r.register(profiled('A'))
+        r.register(profiled('B'))
+        try {
+          await collect(p)
+          const first = p.store.list<Binding>('bindings')[0]!
+          const pinned = p.store.get<Account>('accounts', first.identity)!
+          if (when === 'before routing') gate.hold(pinned.profileRef)
+          fake.authenticate.mockImplementation(async (_store, _command, checked: Account) => {
+            if (checked.identity !== first.identity) return
+            gate.hold(checked.profileRef)
+            throw subscriptionLoginRequired(checked.aliases[0]!)
+          })
+          expect(failureOf(await collect(p)).code).toBe('SUBSCRIPTION_LOGIN_REQUIRED')
+          expect(p.store.list<Binding>('bindings')[0]!.identity).toBe(first.identity)
+          expect(p.store.get<Account>('accounts', first.identity)!.state).toBe('READY')
+          expect(fake.streams).toHaveBeenCalledOnce()
+        } finally {
+          await p.dispose()
+        }
+      },
+    )
   })
   it('continues a resumed session on another account when its pinned account loses the model', async () => {
     const p = provider(),

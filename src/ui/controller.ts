@@ -134,13 +134,26 @@ export class AccountController {
           throw new RouteBlocked('INVALID_PROFILE')
         const profile = typeof p.profile === 'string' ? p.profile : (old?.profileRef ?? 'default')
         profileEnvironment(profile)
-        const account = await (this.deps.verify ?? verifyAccount)(
-          s,
-          this.command,
-          alias,
-          profile,
-          p.extraUsageOff === true || Boolean(old?.extraUsageOffConfirmedAt),
-        )
+        let account: Account
+        try {
+          account = await (this.deps.verify ?? verifyAccount)(
+            s,
+            this.command,
+            alias,
+            profile,
+            p.extraUsageOff === true || Boolean(old?.extraUsageOffConfirmedAt),
+          )
+        } catch (error) {
+          // Only the profile this row already points at can prove its login is gone.
+          if (
+            old &&
+            profile === old.profileRef &&
+            error instanceof RouteBlocked &&
+            error.code === 'SUBSCRIPTION_LOGIN_REQUIRED'
+          )
+            new StickyRouter(s).loginRequired(old.identity)
+          throw error
+        }
         if (old && old.identity !== account.identity)
           throw new RouteBlocked('ALIAS_IDENTITY_CHANGED')
         if (old?.isDefault) account.isDefault = true
