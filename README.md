@@ -79,6 +79,17 @@ Defaults are `queueTimeoutMs=120000`, `requestTimeoutMs=600000` after account ad
 
 For computer-use workflows, values of 100-500 are typical. Higher values increase the risk of runaway sessions; consider using explicit continuation prompts for extended tasks. The Claude SDK does not currently support automatic continuation; when `CLAUDE_MAX_TURNS` is reached, the user must send a continuation message. Implementing automatic continuation is technically feasible but carries safety risks and is deferred.
 
+To raise the limit for specific DSH sessions only, set `sessionMaxGenerationsFile` (default `''`, off) to an absolute path of a JSON file keyed by DSH session id, and `maxSessionGenerations` (1-1000, default equal to `maxGenerations`) to the highest per-session value allowed. Each new SDK query reads the file fresh, so entries apply without restarting DSH. A listed session runs with `min(entry.maxGenerations, maxSessionGenerations)` turns. A missing or unreadable file, invalid JSON, an invalid entry, or an unlisted session falls back to `maxGenerations`; with `debug` on, the fallback reason is logged.
+
+```typescript
+{
+  maxGenerations: 200,
+  maxSessionGenerations: 400,
+  sessionMaxGenerationsFile: '/absolute/path/claude-session-max-generations.json'
+}
+// file: { "session-1a2b...": { "maxGenerations": 400, "createdAt": "2026-11-30T05:40:00Z" } }
+```
+
 The management CLI preserves executable permissions, supports bin symlinks, and bundles its JavaScript peers so it can start outside the DSH host loader. It resolves its installed/current DSH profile's composed state directory. Use `--dsh-profile web` from elsewhere, or `--state /absolute/private/state` to override it. Failed profile resolution never silently opens another store. `accounts list` reports the selected directory.
 
 `test:live:interruption` requires `--live`, `--state` pointing to an account with existing Extra usage OFF confirmation, and a private `--report` destination. It uses isolated state and no-op tools. A 14-request real test covered mixed notifications, compaction-purpose generation, restart recovery, a 281 KB replay, 128-token truncation, and max-turn recovery. Long-running stability, all GUI automatic-compaction paths, and multiple real accounts are outside that test.

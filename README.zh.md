@@ -81,6 +81,17 @@ dsh plugin --profile web exec dsh-claude-model-provider doctor --offline
 
 computer-use 工作流通常使用 100-500。值越大，失控会话的风险越高；长任务请考虑使用显式的续接提示。Claude SDK 目前不支持自动续接；达到 `CLAUDE_MAX_TURNS` 时，用户需要发送续接消息。自动续接在技术上可行，但有安全风险，暂不实现。
 
+如需只为特定 DSH 会话提高上限，可将 `sessionMaxGenerationsFile`（默认 `''`，关闭）设为以 DSH 会话 ID 为键的 JSON 文件的绝对路径，并将 `maxSessionGenerations`（1-1000，默认等于 `maxGenerations`）设为允许的单会话最大值。每个新的 SDK 查询都会重新读取该文件，因此无需重启 DSH 即可生效。已登记的会话使用 `min(entry.maxGenerations, maxSessionGenerations)` 轮。文件缺失或不可读、JSON 无效、条目无效或会话未登记时，回退到 `maxGenerations`；开启 `debug` 时会记录回退原因。
+
+```typescript
+{
+  maxGenerations: 200,
+  maxSessionGenerations: 400,
+  sessionMaxGenerationsFile: '/absolute/path/claude-session-max-generations.json'
+}
+// 文件：{ "session-1a2b...": { "maxGenerations": 400, "createdAt": "2026-11-30T05:40:00Z" } }
+```
+
 管理 CLI 保留可执行权限，支持 bin 符号链接，并打包其 JavaScript 依赖，因此可以在 DSH 主机加载器之外启动。它会解析所安装或当前 DSH 配置的组合状态目录。从其他位置运行时使用 `--dsh-profile web`，或用 `--state /absolute/private/state` 覆盖。配置解析失败时绝不会静默打开另一个存储。`accounts list` 会显示所选目录。
 
 `test:live:interruption` 需要 `--live`、指向已记录 Extra usage 关闭确认的账号的 `--state`，以及私有的 `--report` 输出位置。它使用隔离的状态和无副作用的工具。一次 14 个请求的真实测试覆盖了混合通知、以压缩为目的的生成、重启恢复、281 KB 重放、128 令牌截断和最大轮数恢复。长期稳定性、GUI 自动压缩的全部路径以及多个真实账号不在该测试范围内。

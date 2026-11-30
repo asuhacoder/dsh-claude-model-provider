@@ -33,6 +33,7 @@ import { ClaudeProcessFactory, resolveClaudeExecutable, sdkEnvironment } from '.
 import { RouteBlocked } from './routing/types.js'
 import { createReplayEnvelope } from './replay.js'
 import { resolveClaudeEffort } from './models.js'
+import { resolveSessionMaxTurns } from './session-generations.js'
 import { DSH_MCP_SERVER_NAME, DshToolServer } from './tool-server.js'
 import { UsageTracker, type UsageSnapshot, type UsageTelemetryDelta } from './usage.js'
 
@@ -92,6 +93,7 @@ class SessionBridge {
     readonly config: ResolvedConfig,
     readonly queryFactory: ClaudeQueryFactory,
     readonly onClosed: (bridge: SessionBridge) => void,
+    readonly diagnostics: ClaudeDiagnostics,
     attachments?: AttachmentReader,
   ) {
     const encoder = new ClaudeContentEncoder(attachments)
@@ -129,8 +131,13 @@ class SessionBridge {
     start: ClaudeStartPlan,
     effort: EffortLevel | undefined,
     maxTokens: number | undefined,
+    sessionId: string | undefined,
     signal?: AbortSignal,
   ): Promise<void> {
+    const limit = await resolveSessionMaxTurns(this.config, sessionId)
+    if (limit.source === 'default' && limit.reason !== 'disabled') {
+      this.diagnostics.emit({ event: 'session-generations.fallback', reason: limit.reason })
+    }
     const executable = await resolveClaudeExecutable(
       this.subprocess,
       this.config.claudeCommand,
@@ -165,7 +172,7 @@ class SessionBridge {
         fallbackModel: [],
       },
       promptSuggestions: false,
-      maxTurns: this.config.maxGenerations,
+      maxTurns: limit.maxTurns,
       settingSources: [],
       skills: [],
       spawnClaudeCodeProcess: this.processFactory.spawn,
@@ -263,6 +270,7 @@ class SessionBridge {
           plan.start,
           effort,
           options.maxTokens,
+          options.sessionId === undefined ? undefined : String(options.sessionId),
           options.signal,
         )
       } else {
@@ -441,6 +449,7 @@ export class BridgeManager {
           this.#cancelEviction(key)
         }
       },
+      this.diagnostics,
       this.attachments,
     )
   }
