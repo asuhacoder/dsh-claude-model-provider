@@ -423,6 +423,7 @@ export function accountAllowsLogin(state: AccountState): boolean {
   switch (state) {
     case 'READY':
     case 'AUTH_REQUIRED':
+    case 'LOGIN_REQUIRED':
     case 'SUSPENDED':
     case 'DISABLED':
       return true

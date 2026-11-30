@@ -135,6 +135,10 @@ export class StickyRouter {
       let binding: Binding
       if (previous) {
         const account = this.store.get<Account>('accounts', previous.identity)
+        if (account?.state === 'LOGIN_REQUIRED')
+          throw subscriptionLoginRequired(
+            preferredAccountLabel(account.aliases, account.profileRef),
+          )
         if (!account || !['READY', 'DRAINING', 'COOLDOWN'].includes(account.state))
           throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
         if (!serves(account, req.model, req.effort))
@@ -224,6 +228,13 @@ export class StickyRouter {
     }
     if (stale.length) this.store.set('accounts', identity, a)
   }
+  /** A failed official login check is account state: routing stops until a login verifies. */
+  loginRequired(identity: string): void {
+    const a = this.store.get<Account>('accounts', identity)
+    if (!a || a.state === 'LOGIN_REQUIRED') return
+    a.state = 'LOGIN_REQUIRED'
+    this.store.set('accounts', identity, a)
+  }
   migrate(
     req: RouteRequest,
     reason: 'quota' | 'unavailable' | 'capability',
@@ -247,7 +258,11 @@ export class StickyRouter {
           bindingReason = 'confirmed-quota-migration'
           break
         case 'unavailable':
-          if (previousAccount !== undefined && previousAccount.state !== 'DISABLED')
+          if (
+            previousAccount !== undefined &&
+            previousAccount.state !== 'DISABLED' &&
+            previousAccount.state !== 'LOGIN_REQUIRED'
+          )
             throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
           bindingReason = 'bound-account-replaced'
           break

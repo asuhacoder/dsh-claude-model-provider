@@ -186,6 +186,48 @@ describe('subscription routing acceptance', () => {
     expect(() => unfinished.r.migrate(req('s'), 'unavailable', false)).toThrow('UNSAFE_MIGRATION')
     unfinished.s.close()
   })
+  it('names a logged-out pin and replaces it with another usable account', () => {
+    const open = (others: string[]) => {
+      const s = new StateStore(':memory:')
+      const r = new StickyRouter(s)
+      r.register({ ...account('A'), aliases: ['work-a'] })
+      for (const id of others) r.register(account(id))
+      s.set('bindings', 's', {
+        key: 's',
+        identity: 'A',
+        model: 'opus',
+        generation: 1,
+        sdkSessionId: 'sdk-a',
+        committedCursor: 0,
+        pendingTools: [],
+        reason: 'work-conserving-sticky',
+      } satisfies Binding)
+      const pinned = s.get<Account>('accounts', 'A')!
+      pinned.state = 'LOGIN_REQUIRED'
+      s.set('accounts', 'A', pinned)
+      return { s, r }
+    }
+    const pooled = open(['B'])
+    let blocked: unknown
+    try {
+      pooled.r.route(req('s'))
+    } catch (error) {
+      blocked = error
+    }
+    expect(blocked).toBeInstanceOf(RouteBlocked)
+    expect(blocked).toMatchObject({ code: 'SUBSCRIPTION_LOGIN_REQUIRED', accountLabel: 'work-a' })
+    const replaced = pooled.r.migrate(req('s'), 'unavailable', true)
+    expect(replaced.identity).toBe('B')
+    expect(replaced.generation).toBe(2)
+    expect(replaced.sdkSessionId).toBeUndefined()
+    expect(replaced.reason).toBe('bound-account-replaced')
+    expect(pooled.r.route(req('s')).identity).toBe('B')
+    pooled.s.close()
+    const alone = open([])
+    expect(() => alone.r.migrate(req('s'), 'unavailable', true)).toThrow('POOL_UNAVAILABLE')
+    expect(alone.s.get<Binding>('bindings', 's')!.identity).toBe('A')
+    alone.s.close()
+  })
   it('moves a pin that lost its model or effort only to an account that serves it', () => {
     const open = () => {
       const s = new StateStore(':memory:')
