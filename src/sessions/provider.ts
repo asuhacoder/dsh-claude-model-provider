@@ -336,8 +336,9 @@ export class SubscriptionProvider {
           } catch (migration) {
             if (!(migration instanceof RouteBlocked) || migration.code !== 'POOL_UNAVAILABLE')
               throw migration
-            // The pinned account will never regain the model, so only the pool's wait applies.
-            if (reason === 'capability') error = migration
+            // The pinned account will never regain the model, and a quota-blocked one is no longer
+            // probed while a free account exists, so only the pool's wait applies.
+            if (reason === 'capability' || reason === 'quota') error = migration
           }
         }
         if (
