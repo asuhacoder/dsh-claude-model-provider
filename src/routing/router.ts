@@ -31,13 +31,20 @@ function activeBlocks(account: Account, model: string, now: number): QuotaWindow
     (w) => matchesScope(w.scope, model) && (w.hardBlockedUntil ?? 0) > now,
   )
 }
-export function blockedUntil(account: Account, model: string, now: number): number | undefined {
+export function blockedUntil(
+  account: Account,
+  model: string,
+  now: number,
+  probe = true,
+): number | undefined {
   const blocks = activeBlocks(account, model, now)
   if (!blocks.length) return undefined
+  const until = Math.max(...blocks.map((w) => w.hardBlockedUntil!))
+  if (!probe) return until
   const probeAt =
     Math.max(...blocks.map((w) => w.probedAt ?? w.observedAt)) + HARD_BLOCK_PROBE_INTERVAL_MS
   if (probeAt <= now) return undefined
-  return Math.min(probeAt, Math.max(...blocks.map((w) => w.hardBlockedUntil!)))
+  return Math.min(probeAt, until)
 }
 export function availableWork(
   account: Account,
@@ -66,6 +73,30 @@ export function serves(account: Account, model: string, effort: string | undefin
   const efforts = account.models[model]
   return efforts !== undefined && (effort === undefined || efforts.includes(effort))
 }
+function eligible(
+  a: Account,
+  req: RouteRequest,
+  excluded: ReadonlySet<string>,
+  profileHeld: (profileRef: string) => boolean,
+): boolean {
+  return (
+    !excluded.has(a.identity) &&
+    !profileHeld(a.profileRef) &&
+    ['READY', 'DRAINING', 'COOLDOWN'].includes(a.state) &&
+    serves(a, req.model, req.effort)
+  )
+}
+// A probe spends a user's turn, so it is only worth it when no unblocked account can serve.
+function probeAllowed(
+  accounts: readonly Account[],
+  req: RouteRequest,
+  excluded: ReadonlySet<string>,
+  profileHeld: (profileRef: string) => boolean,
+): boolean {
+  return !accounts.some(
+    (a) => eligible(a, req, excluded, profileHeld) && !activeBlocks(a, req.model, req.now).length,
+  )
+}
 function tie(session: string, id: string): string {
   return createHash('sha256')
     .update(session + '\0' + id)
@@ -79,18 +110,16 @@ export function choose(
   profileHeld: (profileRef: string) => boolean = () => false,
 ): Account {
   const unique = [...new Map(accounts.map((a) => [a.identity, a])).values()]
+  const probe = probeAllowed(unique, req, excluded, profileHeld)
   const candidates = unique.filter(
     (a) =>
-      !excluded.has(a.identity) &&
-      !profileHeld(a.profileRef) &&
-      ['READY', 'DRAINING', 'COOLDOWN'].includes(a.state) &&
-      serves(a, req.model, req.effort) &&
-      blockedUntil(a, req.model, req.now) === undefined &&
+      eligible(a, req, excluded, profileHeld) &&
+      blockedUntil(a, req.model, req.now, probe) === undefined &&
       reservations.filter((r) => r.identity === a.identity).length < a.parallelLimit,
   )
   if (!candidates.length) {
     const times = unique
-      .map((a) => blockedUntil(a, req.model, req.now))
+      .map((a) => blockedUntil(a, req.model, req.now, probe))
       .filter((v): v is number => v !== undefined)
     throw new RouteBlocked('POOL_UNAVAILABLE', times.length ? Math.min(...times) : undefined)
   }
@@ -143,7 +172,17 @@ export class StickyRouter {
           throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
         if (!serves(account, req.model, req.effort))
           throw new RouteBlocked('MODEL_CAPABILITY_UNAVAILABLE')
-        const until = blockedUntil(account, req.model, req.now)
+        const until = blockedUntil(
+          account,
+          req.model,
+          req.now,
+          probeAllowed(
+            this.store.list<Account>('accounts'),
+            req,
+            new Set([account.identity]),
+            (p) => profileLoginHeld(this.store, p),
+          ),
+        )
         if (until !== undefined) throw new RouteBlocked('BOUND_ACCOUNT_COOLDOWN', until)
         if (profileLoginHeld(this.store, account.profileRef))
           throw subscriptionLoginRequired(
@@ -253,7 +292,7 @@ export class StickyRouter {
             !['READY', 'DRAINING', 'COOLDOWN'].includes(previousAccount.state)
           )
             throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
-          if (blockedUntil(previousAccount, req.model, req.now) === undefined)
+          if (blockedUntil(previousAccount, req.model, req.now, false) === undefined)
             throw new RouteBlocked('QUOTA_MIGRATION_UNCONFIRMED')
           bindingReason = 'confirmed-quota-migration'
           break
