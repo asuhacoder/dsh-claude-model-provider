@@ -152,6 +152,101 @@ describe('a stored hard block yields to fresh evidence', () => {
       await p.dispose()
     }
   })
+  it('gives a new session to a busy unblocked account, not to a probe of a blocked one', () => {
+    const now = 10 * HOUR
+    const s = new StateStore(':memory:')
+    const r = new StickyRouter(s)
+    r.register(acct('A', [fiveHourBlock(now - HARD_BLOCK_PROBE_INTERVAL_MS, now + 2 * HOUR)]))
+    r.register({ ...acct('B'), isDefault: true })
+    expect(r.route(req('running', now)).identity).toBe('B')
+    expect(r.route(req('new', now)).identity).toBe('B')
+    s.close()
+  })
+  it('moves a session bound to a blocked account to a free one instead of spending its turn on a probe', async () => {
+    const limitNotice: StreamChunk = {
+      type: 'text-delta',
+      index: 0,
+      text: "You've hit your weekly limit",
+    }
+    const streamed: string[] = []
+    const p = provider({
+      createManager: (a, _c, observe) => ({
+        dispose: async () => {},
+        async *stream() {
+          streamed.push(a.identity)
+          const current = p.store.get<Account>('accounts', a.identity)!
+          if (current.windows.some((w) => w.hardBlockedUntil !== undefined)) {
+            observe(rateLimit('rejected', Date.now() + 2 * HOUR))
+            yield limitNotice
+            yield failure
+            return
+          }
+          yield stop
+        },
+      }),
+    })
+    const router = new StickyRouter(p.store)
+    router.register({ ...acct('A'), isDefault: true })
+    router.register(acct('B'))
+    try {
+      expect((await collect(p)).at(-1)).toEqual(stop)
+      blockAccount(p, Date.now() - HARD_BLOCK_PROBE_INTERVAL_MS - 1, Date.now() + 2 * HOUR)
+      expect((await collect(p)).at(-1)).toEqual(stop)
+      expect(streamed).toEqual(['A', 'B'])
+    } finally {
+      await p.dispose()
+    }
+  })
+  it('waits for a busy free account instead of failing a session bound to a blocked one', async () => {
+    let releaseOther!: () => void
+    const otherRunning = new Promise<void>((resolve) => (releaseOther = resolve))
+    let otherStarted!: () => void
+    const otherEntered = new Promise<void>((resolve) => (otherStarted = resolve))
+    const streamed: string[] = []
+    const p = provider({
+      createManager: (a, _c, observe) => ({
+        dispose: async () => {},
+        async *stream(options: GenerateOptions) {
+          streamed.push(a.identity)
+          if (options.sessionId === ('other' as never)) {
+            otherStarted()
+            await otherRunning
+            yield stop
+            return
+          }
+          const current = p.store.get<Account>('accounts', a.identity)!
+          if (current.windows.some((w) => w.hardBlockedUntil !== undefined)) {
+            observe(rateLimit('rejected', Date.now() + 2 * HOUR))
+            yield failure
+            return
+          }
+          yield stop
+        },
+      }),
+    })
+    const router = new StickyRouter(p.store)
+    router.register({ ...acct('A'), isDefault: true })
+    router.register({ ...acct('B'), parallelLimit: 1 })
+    try {
+      expect((await collect(p)).at(-1)).toEqual(stop)
+      blockAccount(p, Date.now() - HARD_BLOCK_PROBE_INTERVAL_MS - 1, Date.now() + 2 * HOUR)
+      const other = (async () => {
+        const out: StreamChunk[] = []
+        for await (const c of p.stream({ ...request(), sessionId: 'other' as never }, 'opus'))
+          out.push(c)
+        return out
+      })()
+      await otherEntered
+      const bound = collect(p)
+      releaseOther()
+      expect((await other).at(-1)).toEqual(stop)
+      expect((await bound).at(-1)).toEqual(stop)
+      expect(streamed).toEqual(['A', 'B', 'B'])
+    } finally {
+      releaseOther()
+      await p.dispose()
+    }
+  })
   it('keeps and refreshes the block when the probe is rate-limited again', async () => {
     let streams = 0
     const now = Date.now()
