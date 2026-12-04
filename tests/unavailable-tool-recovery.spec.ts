@@ -61,6 +61,15 @@ describe('SDK rejection of unavailable tools', () => {
     expect(translator.toolCalls.map((call) => [call.id, call.name])).toEqual([['good', 'bash']])
   })
 
+  it('never executes a rejected bare name even when its DSH MCP tool is in the catalog', () => {
+    const translator = recoveringWithCatalog(['bash'])
+    expect(tool(translator, 'bad', 'bash')).toEqual([])
+    expect(translator.accept(denial('bad'))).toEqual([])
+    const chunks = tool(translator, 'good', 'mcp__dsh__bash')
+    expect(chunks.at(-1)).toEqual({ type: 'finish', reason: { kind: 'tool-calls' } })
+    expect(translator.toolCalls.map((call) => [call.id, call.name])).toEqual([['good', 'bash']])
+  })
+
   it('does not release a valid parallel call before the unavailable call is proven rejected', () => {
     const translator = recovering()
     tool(translator, 'bad', 'bash')

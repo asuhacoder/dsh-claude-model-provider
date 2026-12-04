@@ -110,7 +110,7 @@ describe('durable Claude replay planning', () => {
       role: 'tool',
       toolCallId: 'toolu_read_1' as never,
       content: [{ type: 'text', text: 'not found' }],
-          isError: true,
+      isError: true,
       source: { kind: 'tool', callId: 'toolu_read_1' as never },
     }
     const finalContent: ContentBlock[] = [{ type: 'text', text: 'The fixture is missing.' }]
@@ -205,6 +205,74 @@ describe('durable Claude replay planning', () => {
     expect(replay).toContain('sha256:fixture')
     expect(replay).toContain('"mediaType":"image/png"')
     expect(replay).not.toContain('base64')
+  })
+
+  it('names replayed tool calls as the DSH MCP tools Claude can call', () => {
+    const call: ContentBlock = {
+      type: 'tool-call',
+      id: 'toolu_bash_1' as never,
+      name: 'bash',
+      arguments: '{"command":"pwd"}',
+    }
+    const receipt: Message = {
+      id: 'r1' as never,
+      role: 'tool',
+      toolCallId: 'toolu_bash_1' as never,
+      content: [{ type: 'text', text: '/fixture' }],
+      isError: false,
+      source: { kind: 'tool', callId: 'toolu_bash_1' as never },
+    }
+    const messages = [
+      user('summary', 'compacted history'),
+      assistant('a1', [call]),
+      receipt,
+      user('u2', 'continue'),
+    ]
+
+    const plan = planColdStart(messages, system, cwd)
+    expect(plan.mode).toBe('degraded')
+    if (plan.mode !== 'degraded') throw new Error('expected degraded replay')
+    expect(plan.text).toContain('mcp__dsh__<name>')
+    const body = JSON.parse(plan.text.slice(DEGRADED_REPLAY_PREAMBLE.length))
+    expect(body.messages[1].content).toEqual([
+      {
+        type: 'tool-call',
+        id: 'toolu_bash_1',
+        name: 'mcp__dsh__bash',
+        arguments: '{"command":"pwd"}',
+      },
+    ])
+    expect(body.messages[2]).toMatchObject({ role: 'tool', toolCallId: 'toolu_bash_1' })
+    expect(plan.text).not.toContain('"name":"bash"')
+  })
+
+  it('keeps exact resume for a settled tool exchange after the replay rename', () => {
+    const u1 = user('u1', 'where am I?')
+    const call: ContentBlock = {
+      type: 'tool-call',
+      id: 'toolu_bash_1' as never,
+      name: 'bash',
+      arguments: '{"command":"pwd"}',
+    }
+    const content: ContentBlock[] = [{ type: 'text', text: 'In /fixture.' }]
+    const prefix: Message[] = [
+      u1,
+      assistant('a0', [call]),
+      {
+        id: 'r1' as never,
+        role: 'tool',
+        toolCallId: 'toolu_bash_1' as never,
+        content: [{ type: 'text', text: '/fixture' }],
+        isError: false,
+        source: { kind: 'tool', callId: 'toolu_bash_1' as never },
+      },
+    ]
+    const a1 = assistant('a1', content, envelope(prefix, content))
+    const u2 = user('u2', 'thanks')
+    expect(planColdStart([...prefix, a1, u2], system, cwd)).toMatchObject({
+      mode: 'exact',
+      pending: [u2],
+    })
   })
 
   it('uses a fresh query for user-only history and omits replay state without safe UUIDs', () => {
