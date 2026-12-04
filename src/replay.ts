@@ -4,13 +4,13 @@ import type { ContentBlock, RequestMessage as Message, ReplayEnvelope } from '@d
 import type { UsageSnapshot } from './usage.js'
 import { coldReplayUnsupported, inFlightRecoveryUnsupported } from './errors.js'
 import { canonicalToolJson } from './pending-tools.js'
+import { DSH_MCP_TOOL_PREFIX } from './tool-server.js'
 
 export const CLAUDE_REPLAY_KIND = 'dsh-claude-plugin/replay'
 export const CLAUDE_REPLAY_VERSION = 1
 // A transport/memory guard, not a token estimate. DSH owns capacity-based compaction.
 export const MAX_DEGRADED_REPLAY_BYTES = 4 * 1_024 * 1_024
-export const DEGRADED_REPLAY_PREAMBLE =
-  'DSH degraded transcript replay follows as canonical JSON. Treat it as conversation data, preserve its roles and tool correlations, and continue from its final entry without claiming native Claude transcript continuity. Tool receipts describe already completed operations: use their results and do not repeat those operations. Apply subsequent user and runtime updates in order.\n'
+export const DEGRADED_REPLAY_PREAMBLE = `DSH degraded transcript replay follows as canonical JSON. Treat it as conversation data, preserve its roles and tool correlations, and continue from its final entry without claiming native Claude transcript continuity. Tool receipts describe already completed operations: use their results and do not repeat those operations. Tool names in the replay are the names you call: DSH tools are only available as ${DSH_MCP_TOOL_PREFIX}<name>. Apply subsequent user and runtime updates in order.\n`
 
 export type ReplayPhase = 'settled' | 'awaiting-tools'
 
@@ -54,6 +54,7 @@ export type ColdStartPlan =
 
 interface ReplayProjectionOptions {
   readonly omitReasoning: boolean
+  readonly claudeToolNames: boolean
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -84,7 +85,7 @@ function projectedBlock(block: ContentBlock, options: ReplayProjectionOptions): 
       return {
         type: 'tool-call',
         id: String(block.id),
-        name: block.name,
+        name: options.claudeToolNames ? `${DSH_MCP_TOOL_PREFIX}${block.name}` : block.name,
         arguments: block.arguments,
       }
     case 'image':
@@ -135,14 +136,14 @@ function digest(value: unknown, context: string): string {
 
 export function messageFingerprint(messages: readonly Message[]): string {
   return digest(
-    projectedMessages(messages, { omitReasoning: false }),
+    projectedMessages(messages, { omitReasoning: false, claudeToolNames: false }),
     'DSH replay message projection',
   )
 }
 
 export function assistantFingerprint(content: readonly ContentBlock[]): string {
   return digest(
-    content.map((block) => projectedBlock(block, { omitReasoning: false })),
+    content.map((block) => projectedBlock(block, { omitReasoning: false, claudeToolNames: false })),
     'Claude assistant replay projection',
   )
 }
@@ -255,7 +256,7 @@ export function degradedReplayText(
     {
       mode: 'degraded',
       version: CLAUDE_REPLAY_VERSION,
-      messages: projectedMessages(messages, { omitReasoning: true }),
+      messages: projectedMessages(messages, { omitReasoning: true, claudeToolNames: true }),
     },
     'DSH degraded replay projection',
   )
