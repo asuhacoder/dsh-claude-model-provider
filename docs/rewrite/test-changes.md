@@ -1,5 +1,7 @@
 # Test changes during the rewrite
 
+No test was deleted and no assertion was weakened. Existing tests changed only their import paths, plus one strengthened rule (`tests/login-session.spec.ts`). New tests pin the new seams, and characterization tests were written against the old code before each move.
+
 Import-path-only edits (assertions unchanged):
 
 - Unit 2 (accounts domain): `Account`, `AccountState`, `QuotaWindow`, `subscriptionLoginRequired` and the label helpers moved from `src/routing/types.ts` to `src/accounts/account.ts`; `availableWork`, `blockedUntil`, `matchesScope` and `HARD_BLOCK_PROBE_INTERVAL_MS` from `src/routing/router.ts` to `src/accounts/quota.ts`; `ModelListRefresher` and its constants from `src/model-refresh.ts` to `src/accounts/model-lists.ts`; `ProfileLoginGate`, `bindLoginGate` and `profileLoginHeld` from `src/login-exchange.ts` to `src/accounts/login-hold.ts`. 21 spec files updated their imports (including the dynamic import in `tests/forecast.spec.ts`).
@@ -17,19 +19,18 @@ Added:
 - tests/accounts.spec.ts: pins the account capability table, the named transitions, `updateAccount`, the quota-window rules and observed capacity — the new seams of unit 2.
 - tests/sessions-seams.spec.ts: characterizes every SDK assistant error string (the 13 typed ones plus unknown and prototype-named strings) through both consumers, `output.ts` finishes and the provider's account failure kind, including api_retry and the "temporary never replaces quota" rule; written against the code before unit 3 and kept passing through it. Also pins the new seams of unit 3: the `assistantFailure` table, `classifySdkEvent`, the recovery step order of `routeWithRecovery` (AUTH_REQUIRED recheck before the stale-list reread, one reread per routing, login-lost migration and the held-login exception, the capacity wait and its deadline), `RequestDeadline`, `failureCode` and `finishFailure`.
 
-## Bugs found, not fixed
+## Unit 3 (sessions)
 
-- `src/sessions/turn.ts` `recordAttempt` (was `src/sessions/provider.ts:445`): an attempt that migrates (quota, or official login lost) writes its usage row at once. When routing for the next attempt then fails (`POOL_UNAVAILABLE`, `QUEUE_DEADLINE`, ...), the request's terminal evidence is attached to the already-recorded attempt and never stored, so `usage` has no row with the code the user saw. Kept: changing it adds a usage row per such request and changes the stored rows.
-- `src/sessions/turn.ts` `failureEvidence` (was `src/sessions/provider.ts:425,564`): `observed` is not reset per attempt, so an attempt that fails before generating (login check, `EXTRA_USAGE_OFF_UNCONFIRMED`, `ACCOUNT_STATE_CHANGED`) stores the previous attempt's SDK trail in its evidence. Kept: evidence is stored state.
+Covered above: import paths for three files, the strengthened login-hold rule and `tests/sessions-seams.spec.ts`.
 
-## Unit 5
+## Unit 5 (transport)
 
 No existing test was edited or deleted.
 
 Added:
 
 - tests/sdk-options.spec.ts: pins, as literals under a fixed ambient environment, the full SDK options object that each caller passes (`BridgeManager` session query, `officialModels`, doctor `probeClaudeSdk`), including the key order of `settings` and of the auth-status environment, plus the exact environment a managed SDK child and `claude auth status` receive. Written against the pre-refactor code first, then kept green through the move to `src/claude/sdk-options.ts` and `src/claude/env.ts`.
-- tests/timers.spec.ts: pins `unrefTimeout` (fires once, unref'd, cancellable) and `unrefDelay`, the new `src/timers.ts` seam.
+- tests/timers.spec.ts: pins `unrefTimeout` (fires once, unref'd, cancellable) and `unrefDelay`, the new timer seam (now in `src/concurrency.ts`).
 
 Kept apart on purpose:
 
@@ -43,12 +44,16 @@ No existing assertion changed and no test was deleted.
 - tests/accounts.spec.ts: the capability table test gains the `relogin` column (login admission by state, moved from `accountAllowsLogin`'s switch into the table); added tests for `firstAlias`, `preferredAccountLabel`, `isAbsoluteProfile` and `dshHome`/`defaultStateDirectory` — the new shared helpers had no direct coverage.
 - tests/login-session.spec.ts: added `removes the staging profile and drops a pending verify when torn down mid-verify` — covers the controller's per-stage exchange record on teardown. It also passes against the controller at 17f4cd1, so it pins existing behavior.
 
-## Bugs found, not fixed
-
-- src/ui/controller.ts:458 and :529 (17f4cd1 :414-415 and :208): stopping or tearing down a login exchange kills its login CLI again after the CLI has already exited (verifying → ready/failed, and `dispose` of a verifying or settled exchange). node-pty swallows the error, but on POSIX the second `SIGKILL` goes to a pid that may have been reused. Kept so the rewrite changes no behavior; the `child` handle is carried into the verifying and settled stages only for this.
-- src/ui/controller.ts:586 (17f4cd1 :519): `#settle` checks that the exchange is still current only before `commit`. A `dispose` during the commit still registers the account afterwards, on a store the provider may already have closed. Inferred from the code; not reproduced.
-
 ## Integration
 
 - tests/architecture.spec.ts (new): enforces the dependency rules in design.md. It caught `bridge.ts` importing `routing/control.ts`, which pulled the state store into transport; `KeyedQueue`, `abortable`, `CapacitySignal` and the unref timers moved to the leaf `src/concurrency.ts`.
 - tests/timers.spec.ts, tests/provider-control.spec.ts: import paths only, for the move above.
+
+## Bugs found, not fixed
+
+The rewrite keeps behavior identical, so these stay as they are and are listed for follow-up.
+
+- `src/sessions/turn.ts` `recordAttempt` (was `src/sessions/provider.ts:445`): an attempt that migrates (quota, or official login lost) writes its usage row at once. When routing for the next attempt then fails (`POOL_UNAVAILABLE`, `QUEUE_DEADLINE`, ...), the request's terminal evidence is attached to the already-recorded attempt and never stored, so `usage` has no row with the code the user saw. Kept: changing it adds a usage row per such request and changes the stored rows.
+- `src/sessions/turn.ts` `failureEvidence` (was `src/sessions/provider.ts:425,564`): `observed` is not reset per attempt, so an attempt that fails before generating (login check, `EXTRA_USAGE_OFF_UNCONFIRMED`, `ACCOUNT_STATE_CHANGED`) stores the previous attempt's SDK trail in its evidence. Kept: evidence is stored state.
+- src/ui/controller.ts:458 and :529 (17f4cd1 :414-415 and :208): stopping or tearing down a login exchange kills its login CLI again after the CLI has already exited (verifying → ready/failed, and `dispose` of a verifying or settled exchange). node-pty swallows the error, but on POSIX the second `SIGKILL` goes to a pid that may have been reused. Kept so the rewrite changes no behavior; the `child` handle is carried into the verifying and settled stages only for this.
+- src/ui/controller.ts:586 (17f4cd1 :519): `#settle` checks that the exchange is still current only before `commit`. A `dispose` during the commit still registers the account afterwards, on a store the provider may already have closed. Inferred from the code; not reproduced.
