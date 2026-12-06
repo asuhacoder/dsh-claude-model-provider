@@ -30,6 +30,8 @@ export interface Attempt {
   readonly binding: Binding
   usage: TokenUsage
   sdkRetries: number
+  /** Set once the attempt starts generating; its trail goes into the attempt's evidence. */
+  observed?: AttemptObservation
   evidence?: FailureEvidence
   recorded: boolean
 }
@@ -54,8 +56,6 @@ export interface Turn {
   /** Across attempts: any SDK retry rules out a quota migration. */
   sdkRetries: number
   firstOutputAt?: number
-  /** The latest SDK observation; it outlives its attempt in failure evidence. */
-  observed?: AttemptObservation
   outcome: UsageRecord['outcome']
 }
 
@@ -190,7 +190,7 @@ export function failureEvidence(
   code: string,
   error?: unknown,
 ): FailureEvidence {
-  const trail = turn.observed?.trail ?? { events: 0 },
+  const trail = turn.attempt?.observed?.trail ?? { events: 0 },
     exit = where.process,
     cleanup = describeCleanupFailure(error),
     detail = error === undefined ? undefined : describeFailureDetail(error)
