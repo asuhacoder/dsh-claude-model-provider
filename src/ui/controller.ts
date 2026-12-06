@@ -43,17 +43,14 @@ interface Staging {
   dir: string
 }
 
-/** The login CLI while it runs: its pty, output not yet scraped for the URL, and its timeout. */
+/** The login CLI while it runs: its pty until it exits, unscraped output and its timeout. */
 interface LoginProcess {
   child: LoginPty | undefined
   buffer: string
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
-/**
- * Each stage holds only the resources its phases own. `child` outlives the running stage
- * because stopping a verifying or settled exchange still kills it.
- */
+/** Each stage holds only the resources its phases own. Only a running stage has a login CLI. */
 type Stage =
   | {
       readonly kind: 'running'
@@ -65,10 +62,9 @@ type Stage =
       readonly kind: 'verifying'
       readonly state: VerifyingState
       readonly staging: Staging
-      readonly child: LoginPty | undefined
       verifyTask: Promise<void> | undefined
     }
-  | { readonly kind: 'settled'; readonly state: SettledState; readonly child: LoginPty | undefined }
+  | { readonly kind: 'settled'; readonly state: SettledState }
 
 interface Exchange {
   readonly profileRef: ProfileRef
@@ -76,10 +72,6 @@ interface Exchange {
   readonly extraUsageOff: boolean
   readonly previousIdentity: string | undefined
   stage: Stage
-}
-
-function childOf(stage: Stage): LoginPty | undefined {
-  return stage.kind === 'running' ? stage.cli.child : stage.child
 }
 
 /** The stage for `state`, moving the resources `from` owns. A running stage changes in place. */
@@ -98,12 +90,11 @@ function enter(from: Stage, state: ExchangeState): Stage {
         kind: 'verifying',
         state,
         staging: from.staging,
-        child: from.cli.child,
         verifyTask: undefined,
       }
     case 'ready':
     case 'failed':
-      return { kind: 'settled', state, child: childOf(from) }
+      return { kind: 'settled', state }
     default: {
       const _exhaustive: never = state
       return _exhaustive
@@ -455,7 +446,7 @@ export class AccountController {
         cli?.child?.write(effect.code + '\r')
         return
       case 'kill':
-        childOf(from)?.kill()
+        cli?.child?.kill()
         return
       case 'verify': {
         const now = exchange.stage
@@ -488,6 +479,7 @@ export class AccountController {
       if (this.#depth === 0) this.#drain(exchange)
     })
     child.onExit((event) => {
+      cli.child = undefined
       const ok = event.exitCode === 0 && (event.signal === undefined || event.signal === 0)
       this.#apply(exchange, { type: 'child_exit', ok })
     })
@@ -525,10 +517,7 @@ export class AccountController {
       stage.cli.child?.kill()
       stage.cli.buffer = ''
       discardStaging(stage.staging)
-    } else {
-      stage.child?.kill()
-      if (stage.kind === 'verifying') discardStaging(stage.staging)
-    }
+    } else if (stage.kind === 'verifying') discardStaging(stage.staging)
     this.gate.release(exchange.profileRef)
   }
 
