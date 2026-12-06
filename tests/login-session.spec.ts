@@ -36,6 +36,8 @@ const commit = (stagingDir: string, profileRef: string) =>
 class FakePty implements LoginPty {
   readonly writes: string[] = []
   killed = false
+  exited = false
+  signalsAfterExit = 0
   urlOnData = false
   exitOnRegister = false
   exitCode = 0
@@ -47,6 +49,7 @@ class FakePty implements LoginPty {
   }
   kill(): void {
     this.killed = true
+    if (this.exited) this.signalsAfterExit++
   }
   onData(listener: (chunk: string) => void): void {
     this.#data.push(listener)
@@ -54,12 +57,15 @@ class FakePty implements LoginPty {
   }
   onExit(listener: (event: LoginPtyExit) => void): void {
     this.#exit.push(listener)
-    if (this.exitOnRegister) listener({ exitCode: this.exitCode, signal: 0 })
+    if (!this.exitOnRegister) return
+    this.exited = true
+    listener({ exitCode: this.exitCode, signal: 0 })
   }
   emit(chunk: string): void {
     for (const listener of this.#data) listener(chunk)
   }
   finish(exitCode = 0): void {
+    this.exited = true
     for (const listener of this.#exit) listener({ exitCode, signal: 0 })
   }
 }
@@ -810,6 +816,81 @@ it('removes the staging profile and drops a pending verify when torn down mid-ve
     expect((await opened).exchange.phase).toBe('finishing')
     expect(commitLogin).not.toHaveBeenCalled()
     expect(s.get('accounts', 'A')?.state).toBe('AUTH_REQUIRED')
+  } finally {
+    s.close()
+  }
+})
+
+it.each([
+  ['verified', 0, true, 'ready'],
+  ['rejected by verification', 0, false, 'failed'],
+  ['exiting with an error', 1, true, 'failed'],
+] as const)(
+  'never signals a login CLI again after it exited (%s)',
+  async (_name, exitCode, verified, phase) => {
+    const s = new StateStore(':memory:')
+    s.set('accounts', 'A', row('AUTH_REQUIRED', '/tmp/claude-primary', 'primary'))
+    const pty = new FakePty()
+    pty.exitOnRegister = true
+    pty.exitCode = exitCode
+    const verify = vi.fn(async () => {
+      if (!verified) throw new Error('verification failed')
+      return row('READY', '/tmp/claude-primary', 'primary')
+    })
+    const c = new AccountController(() => s, 'claude', undefined, {
+      verify,
+      commit,
+      spawnLogin: () => pty,
+    })
+    try {
+      const done = await c.login(open('primary', { profile: '/tmp/claude-primary' }))
+      expect(done.exchange.phase).toBe(phase)
+      c.dispose()
+      expect(pty.signalsAfterExit).toBe(0)
+    } finally {
+      s.close()
+    }
+  },
+)
+
+it('never signals a login CLI again when torn down mid-verify', async () => {
+  const s = new StateStore(':memory:')
+  s.set('accounts', 'A', row('AUTH_REQUIRED', '/tmp/claude-primary', 'primary'))
+  const pty = new FakePty()
+  pty.exitOnRegister = true
+  let finish: (account: Account) => void = () => {}
+  const verify = vi.fn(() => new Promise<Account>((resolve) => (finish = resolve)))
+  const c = new AccountController(() => s, 'claude', undefined, {
+    verify,
+    commit,
+    spawnLogin: () => pty,
+  })
+  try {
+    const opened = c.login(open('primary', { profile: '/tmp/claude-primary' }))
+    await vi.waitFor(() => expect(verify).toHaveBeenCalledOnce())
+    c.dispose()
+    finish(row('READY', '/tmp/claude-primary', 'primary'))
+    await opened
+    expect(pty.signalsAfterExit).toBe(0)
+  } finally {
+    s.close()
+  }
+})
+
+it('kills a cancelled login CLI once and leaves it alone after it exits', async () => {
+  const s = new StateStore(':memory:')
+  s.set('accounts', 'A', row('AUTH_REQUIRED', 'default', 'primary'))
+  const pty = new FakePty()
+  pty.urlOnData = true
+  const c = new AccountController(() => s, 'claude', undefined, { spawnLogin: () => pty })
+  try {
+    expect((await c.login(open('primary'))).exchange.phase).toBe('needs_code')
+    const closed = await c.login(parseLoginPayload({ op: 'close', attempt: ATTEMPT, alias: 'primary' }))
+    expect(closed.exchange).toMatchObject({ phase: 'failed', failureCode: 'LOGIN_CANCELLED' })
+    expect(pty.killed).toBe(true)
+    pty.finish(137)
+    c.dispose()
+    expect(pty.signalsAfterExit).toBe(0)
   } finally {
     s.close()
   }
