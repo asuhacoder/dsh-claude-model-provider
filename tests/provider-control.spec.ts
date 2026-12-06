@@ -2,21 +2,19 @@ import { describe, it, expect, vi } from 'vitest'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import {
-  SubscriptionProvider,
-  type ProviderDependencies,
-  observeSdk,
-  type AttemptObservation,
-} from '../src/sessions/provider.js'
+import { SubscriptionProvider, type ProviderDependencies } from '../src/sessions/provider.js'
+import { observeSdk, type AttemptObservation } from '../src/sessions/observe.js'
 import { resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
-import { bindLoginGate, ProfileLoginGate } from '../src/login-exchange.js'
-import { RouteBlocked, type Account, type Binding } from '../src/routing/types.js'
+import { bindLoginGate, ProfileLoginGate } from '../src/accounts/login-hold.js'
+import { RouteBlocked, type Binding } from '../src/routing/types.js'
+import { type Account } from '../src/accounts/account.js'
 import { transportError } from '../src/errors.js'
 import { assertAccount, billingConflicts } from '../src/auth/official.js'
 import { StateStore } from '../src/storage/store.js'
 import { UsageHistory, addUsage } from '../src/metrics/history.js'
-import { ProviderCircuit, KeyedQueue, CapacitySignal, abortable } from '../src/routing/control.js'
+import { ProviderCircuit } from '../src/routing/control.js'
+import { KeyedQueue, CapacitySignal, abortable } from '../src/concurrency.js'
 const acct = (id: string): Account => ({
   identity: id,
   aliases: [id],

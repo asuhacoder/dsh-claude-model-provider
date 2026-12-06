@@ -9,8 +9,9 @@ import type {
   LoginView,
   ProfileRef,
 } from './login-view.js'
-import { ACCOUNT_ALIAS, preferredAccountLabel, RouteBlocked } from './routing/types.js'
-import type { Account, AccountState } from './routing/types.js'
+import { firstAlias, preferredAccountLabel, stateAllows } from './accounts/account.js'
+import type { Account, AccountState } from './accounts/account.js'
+import { RouteBlocked } from './routing/types.js'
 
 export const LOGIN_CHILD_TIMEOUT_MS = 180_000
 export const LOGIN_CODE_TIMEOUT_MS = 15 * 60 * 1_000
@@ -420,21 +421,7 @@ export function toLoginView(state: ExchangeState): LoginView {
 }
 
 export function accountAllowsLogin(state: AccountState): boolean {
-  switch (state) {
-    case 'READY':
-    case 'AUTH_REQUIRED':
-    case 'LOGIN_REQUIRED':
-    case 'SUSPENDED':
-    case 'DISABLED':
-      return true
-    case 'DRAINING':
-    case 'COOLDOWN':
-      return false
-    default: {
-      const _exhaustive: never = state
-      return _exhaustive
-    }
-  }
+  return stateAllows(state, 'relogin')
 }
 
 export function admitLogin(input: {
@@ -468,11 +455,9 @@ function assertAliasOnProfile(
 }
 
 function storedAlias(rows: readonly Account[]): Alias {
-  for (const row of rows) {
-    const alias = row.aliases.find((item) => ACCOUNT_ALIAS.test(item))
-    if (alias !== undefined) return alias as Alias
-  }
-  throw new RouteBlocked('ACCOUNT_NOT_FOUND')
+  const alias = firstAlias(rows.flatMap((row) => row.aliases))
+  if (alias === undefined) throw new RouteBlocked('ACCOUNT_NOT_FOUND')
+  return alias as Alias
 }
 
 function confirmedOff(rows: readonly Account[], requested: boolean): boolean {
@@ -528,32 +513,6 @@ export function resolveLoginTarget(
       return _exhaustive
     }
   }
-}
-
-const gates = new WeakMap<object, ProfileLoginGate>()
-
-export class ProfileLoginGate {
-  readonly #held = new Set<string>()
-
-  holds(profileRef: string): boolean {
-    return this.#held.has(profileRef)
-  }
-
-  hold(profileRef: string): void {
-    this.#held.add(profileRef)
-  }
-
-  release(profileRef: string): void {
-    this.#held.delete(profileRef)
-  }
-}
-
-export function profileLoginHeld(store: object, profileRef: string): boolean {
-  return gates.get(store)?.holds(profileRef) ?? false
-}
-
-export function bindLoginGate(store: object, gate: ProfileLoginGate): void {
-  gates.set(store, gate)
 }
 
 const CSI = /\u001b\[[0-?]*[ -/]*[@-~]/g

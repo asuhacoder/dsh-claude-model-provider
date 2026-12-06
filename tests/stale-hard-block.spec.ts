@@ -5,7 +5,8 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { SubscriptionProvider, type ProviderDependencies } from '../src/sessions/provider.js'
 import { resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
-import { RouteBlocked, type Account, type QuotaWindow } from '../src/routing/types.js'
+import { RouteBlocked } from '../src/routing/types.js'
+import { type Account, type QuotaWindow } from '../src/accounts/account.js'
 import { StateStore } from '../src/storage/store.js'
 
 const HOUR = 3_600_000

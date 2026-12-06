@@ -1,4 +1,5 @@
-import { ACCOUNT_ALIAS, RouteBlocked, visibleAccountLabel } from './routing/types.js'
+import { ACCOUNT_ALIAS, isAbsoluteProfile, visibleAccountLabel } from './accounts/account.js'
+import { RouteBlocked } from './routing/types.js'
 
 declare const brand: unique symbol
 type Brand<T, B extends string> = T & { readonly [brand]: B }
@@ -85,15 +86,11 @@ export function parseAlias(value: unknown): Alias {
   return value as Alias
 }
 
-function absoluteProfile(value: string): boolean {
-  return value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value)
-}
-
 export function parseProfileRef(value: unknown): ProfileRef {
   if (typeof value !== 'string' || value.length === 0 || value.length > 1024)
     throw new RouteBlocked('INVALID_PROFILE')
   if (/[\u0000-\u001f\u007f]/.test(value)) throw new RouteBlocked('INVALID_PROFILE')
-  if (value !== 'default' && !absoluteProfile(value))
+  if (value !== 'default' && !isAbsoluteProfile(value))
     throw new RouteBlocked('PROFILE_MUST_BE_ABSOLUTE')
   return value as ProfileRef
 }
@@ -176,7 +173,7 @@ export function formatLoginRequiredMessage(label: string): string {
 export function parseLoginLabel(label: string): ParsedLoginFailure | undefined {
   if (label === 'default' || ACCOUNT_ALIAS.test(label))
     return { kind: 'alias', alias: label as Alias }
-  if (visibleAccountLabel(label) === label && absoluteProfile(label))
+  if (visibleAccountLabel(label) === label && isAbsoluteProfile(label))
     return { kind: 'profile', profile: label as ProfileRef }
   return undefined
 }

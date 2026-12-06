@@ -5,8 +5,16 @@ import { isAbsolute } from 'node:path'
 import { query, type ModelInfo } from '@anthropic-ai/claude-agent-sdk'
 import { AsyncQueue } from '../async-queue.js'
 import { noteFailureDetail } from '../failure-evidence.js'
-import { type Account, RouteBlocked, subscriptionLoginRequired } from '../routing/types.js'
+import {
+  ACCOUNT_ALIAS,
+  firstAlias,
+  subscriptionLoginRequired,
+  type Account,
+} from '../accounts/account.js'
+import { RouteBlocked } from '../routing/types.js'
 import { StateStore } from '../storage/store.js'
+import { authStatusEnvironment } from '../claude/env.js'
+import { isolatedQueryOptions, quietSettings } from '../claude/sdk-options.js'
 const execute = promisify(execFile)
 const BILLING =
   /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)|ANTHROPIC_FOUNDRY_BASE_URL|CLAUDE_CODE_API_KEY_HELPER)$/i
@@ -21,25 +29,7 @@ export function profileEnvironment(
 ): NodeJS.ProcessEnv {
   if (profileRef !== 'default' && !isAbsolute(profileRef))
     throw new RouteBlocked('PROFILE_MUST_BE_ABSOLUTE')
-  const result: NodeJS.ProcessEnv = {}
-  for (const key of [
-    'HOME',
-    'USERPROFILE',
-    'APPDATA',
-    'LOCALAPPDATA',
-    'HOMEDRIVE',
-    'HOMEPATH',
-    'PATH',
-    'SystemRoot',
-    'USER',
-    'LOGNAME',
-    'TMPDIR',
-    'TEMP',
-    'TMP',
-  ])
-    if (env[key] !== undefined) result[key] = env[key]
-  if (profileRef !== 'default') result.CLAUDE_CONFIG_DIR = profileRef
-  return result
+  return authStatusEnvironment(profileRef, env)
 }
 export interface OfficialStatus {
   loggedIn: boolean
@@ -171,21 +161,10 @@ export async function officialModels(command: string, profileRef: string): Promi
     options: {
       pathToClaudeCodeExecutable: command,
       env: profileEnvironment(profileRef),
-      tools: [],
+      ...isolatedQueryOptions(),
       mcpServers: {},
-      strictMcpConfig: true,
-      settingSources: [],
-      hooks: {},
-      skills: [],
-      plugins: [],
-      settings: {
-        disableAllHooks: true,
-        fastMode: false,
-        autoMemoryEnabled: false,
-        autoCompactEnabled: false,
-      },
+      settings: quietSettings(),
       systemPrompt: 'DSH control-only capability check.',
-      permissionMode: 'dontAsk',
       persistSession: false,
     },
   })
@@ -205,6 +184,10 @@ export async function officialModels(command: string, profileRef: string): Promi
     input.close()
   }
 }
+/** An account's identity: the subscription organisation, keyed with this store's salt. */
+function subscriptionIdentity(store: StateStore, orgId: string | undefined): string {
+  return store.hash('subscription-org:' + orgId)
+}
 export type OfficialCatalog = Pick<Account, 'identity' | 'models'> &
   Required<Pick<Account, 'modelMetadata'>>
 /** The official model list for the subscription a profile is logged into, bracketed by identity checks. */
@@ -218,7 +201,7 @@ export async function readOfficialCatalog(
   const after = await officialStatus(command, profileRef)
   if (status.orgId !== after.orgId) throw new RouteBlocked('IDENTITY_CHANGED')
   return {
-    identity: store.hash('subscription-org:' + status.orgId),
+    identity: subscriptionIdentity(store, status.orgId),
     models: Object.fromEntries(models.map((m) => [m.value, m.supportedEffortLevels ?? []])),
     modelMetadata: Object.fromEntries(
       models.map((m) => [
@@ -239,7 +222,7 @@ export async function verifyAccount(
   profileRef: string,
   extraUsageOff: boolean,
 ): Promise<Account> {
-  if (!/^[A-Za-z0-9_-]{1,48}$/.test(alias)) throw new RouteBlocked('INVALID_ALIAS')
+  if (!ACCOUNT_ALIAS.test(alias)) throw new RouteBlocked('INVALID_ALIAS')
   const catalog = await readOfficialCatalog(store, command, profileRef)
   return {
     ...catalog,
@@ -263,11 +246,11 @@ export async function assertAccount(
     status = await officialStatus(command, account.profileRef)
   } catch (error) {
     if (error instanceof RouteBlocked && error.code === 'SUBSCRIPTION_LOGIN_REQUIRED') {
-      const alias = account.aliases.find((item) => /^[A-Za-z0-9_-]{1,48}$/.test(item))
+      const alias = firstAlias(account.aliases)
       if (alias !== undefined) error.accountLabel = alias
     }
     throw error
   }
-  if (store.hash('subscription-org:' + status.orgId) !== account.identity)
+  if (subscriptionIdentity(store, status.orgId) !== account.identity)
     throw new RouteBlocked('PROFILE_IDENTITY_CHANGED')
 }

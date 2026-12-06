@@ -17,6 +17,12 @@ export interface UsageRecord {
   sdkRetries: number
   failure?: FailureEvidence
 }
+export interface UsageTotals {
+  responses: number
+  toolBoundaries: number
+  failed: number
+  usage: TokenUsage
+}
 const fields = [
   'inputTokens',
   'outputTokens',
@@ -43,12 +49,7 @@ export class UsageHistory {
     this.store.transaction(() => {
       if (this.store.get('usage', entry.id)) return
       this.store.set('usage', entry.id, entry)
-      const totals = this.store.get<{
-        responses: number
-        toolBoundaries: number
-        failed: number
-        usage: TokenUsage
-      }>('metrics', entry.identity) ?? {
+      const totals = this.store.get('metrics', entry.identity) ?? {
         responses: 0,
         toolBoundaries: 0,
         failed: 0,
@@ -71,7 +72,7 @@ export class UsageHistory {
     })
   }
   recent(): UsageRecord[] {
-    return this.store.list<UsageRecord>('usage').sort((a, b) => a.startedAt - b.startedAt)
+    return this.store.list('usage').sort((a, b) => a.startedAt - b.startedAt)
   }
   summary(): {
     responses: number
@@ -80,12 +81,7 @@ export class UsageHistory {
     usage: TokenUsage
     acceptedTasks: null
   } {
-    const values = this.store.list<{
-      responses: number
-      toolBoundaries: number
-      failed: number
-      usage: TokenUsage
-    }>('metrics')
+    const values = this.store.list('metrics')
     return values.reduce<{
       responses: number
       toolBoundaries: number

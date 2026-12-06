@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import { listedAccountModels, modelPresentation } from '../model-presentation.js'
 import type { Alias, LoginView, ProfileRef } from '../login-view.js'
-import { ACCOUNT_ALIAS } from '../routing/types.js'
+import { firstAlias } from '../accounts/account.js'
 import type { AccountController } from '../ui/controller.js'
 import { ClaudeLoginCard, ClaudeLoginTail, LoginExchangePanel } from './login-panel.js'
 import { dictionaries, NS, type Translate } from './messages.js'
@@ -25,7 +25,7 @@ function AccountArticle(props: {
 }) {
   const { t } = props
   const [typed, setTyped] = useState('')
-  const known = props.account.aliases.find((item) => ACCOUNT_ALIAS.test(item))
+  const known = firstAlias(props.account.aliases)
   const button = (text: string, action: string, payload: unknown) =>
     h(
       'button',

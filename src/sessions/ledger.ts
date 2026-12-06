@@ -42,7 +42,7 @@ export class ToolLedger {
   unresolved(session: string): ToolEntry[] {
     if (!this.store.indexed)
       return this.store
-        .list<ToolEntry>('ledger')
+        .list('ledger')
         .filter((entry) => entry.session === session && !settled.has(entry.state))
     return this.store.queryValues<ToolEntry>(
       `SELECT value FROM state INDEXED BY state_ledger_open WHERE ${OPEN_LEDGER} AND k1 = ? ORDER BY key`,
@@ -52,7 +52,7 @@ export class ToolLedger {
   #byCall(session: string, callId: string): ToolEntry[] {
     if (!this.store.indexed)
       return this.store
-        .list<ToolEntry>('ledger')
+        .list('ledger')
         .filter((entry) => entry.session === session && entry.callId === callId)
     return this.store.queryValues<ToolEntry>(
       `SELECT value FROM state INDEXED BY state_ledger_call

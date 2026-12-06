@@ -20,7 +20,7 @@ import { StateStore } from '../src/storage/store.js'
 import { RouteBlocked } from '../src/routing/types.js'
 import { describeError, describeFailureDetail } from '../src/failure-evidence.js'
 import { publicFailureMessage } from '../src/errors.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 const status = {
   loggedIn: true,
   authMethod: 'claude.ai',

@@ -3,73 +3,14 @@ import { cwd as processCwd } from 'node:process'
 import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
-import { SENSITIVE_ENV_PATTERN } from '@deepseek-ai/dsh-subprocess'
-import type { ExecutablePolicy, ResolvedConfig } from './index.js'
+import type { ExecutablePolicy, ResolvedConfig } from './config.js'
 import { CLAUDE_ERROR_CODES, claudeError, transportError } from './errors.js'
 import type { ProcessExit } from './failure-evidence.js'
+import { spawnEnvironment } from './claude/env.js'
+
+export { CLAUDE_RUNTIME_ENV, filterClaudeEnvironment, sdkEnvironment } from './claude/env.js'
 
 export const MAX_CLAUDE_STDERR_BYTES = 8 * 1_024
-
-const REQUIRED_SDK_ENV = new Set([
-  'CLAUDE_AGENT_SDK_CLIENT_APP',
-  'CLAUDE_AGENT_SDK_VERSION',
-  'CLAUDE_CODE_ENTRYPOINT',
-])
-
-/** Non-secret OS identity/home facts Claude needs to locate its authenticated profile. */
-export const CLAUDE_RUNTIME_ENV = new Set([
-  'APPDATA',
-  'HOME',
-  'HOMEDRIVE',
-  'HOMEPATH',
-  'LOCALAPPDATA',
-  'LOGNAME',
-  'USER',
-  'USERNAME',
-  'USERPROFILE',
-])
-
-/** Keep only SDK protocol facts and explicitly opted-in non-secret environment values. */
-export function filterClaudeEnvironment(
-  source: Readonly<Record<string, string | undefined>>,
-  passEnv: readonly string[],
-): NodeJS.ProcessEnv {
-  const optedIn = new Set(passEnv.map((name) => name.toUpperCase()))
-  const filtered: NodeJS.ProcessEnv = {}
-  for (const [name, value] of Object.entries(source)) {
-    const folded = name.toUpperCase()
-    // The generic TOKEN secret filter also matches this numeric SDK control.
-    // Admit only a validated count; never forward ambient secret-like values.
-    if (
-      folded === 'CLAUDE_CODE_MAX_OUTPUT_TOKENS' &&
-      value !== undefined &&
-      /^[1-9]\d*$/.test(value) &&
-      Number(value) <= 128_000
-    ) {
-      filtered.CLAUDE_CODE_MAX_OUTPUT_TOKENS = value
-      continue
-    }
-    // The profile comes only from config.profileRef, matching the auth check's environment.
-    if (folded === 'CLAUDE_CONFIG_DIR') continue
-    if (folded.startsWith('DSH_') || SENSITIVE_ENV_PATTERN.test(name)) continue
-    if (!REQUIRED_SDK_ENV.has(folded) && !CLAUDE_RUNTIME_ENV.has(folded) && !optedIn.has(folded)) {
-      continue
-    }
-    filtered[name] = value
-  }
-  return filtered
-}
-
-export function sdkEnvironment(passEnv: readonly string[]): NodeJS.ProcessEnv {
-  const source: NodeJS.ProcessEnv = {
-    CLAUDE_AGENT_SDK_CLIENT_APP: 'dsh-claude-plugin/0.1.0',
-  }
-  for (const [name, value] of Object.entries(process.env)) {
-    if (CLAUDE_RUNTIME_ENV.has(name.toUpperCase())) source[name] = value
-  }
-  for (const name of passEnv) source[name] = process.env[name]
-  return source
-}
 
 /** Node-like SDK process facade backed by DSH's tree-owning subprocess handle. */
 export class DshSpawnedProcess extends EventEmitter implements SpawnedProcess {
@@ -177,18 +118,7 @@ export class ClaudeProcessFactory {
       },
       graceMs: this.config.shutdownGraceMs,
       signal: options.signal,
-      env: {
-        ...Object.fromEntries(Object.keys(globalThis.process.env).map((key) => [key, undefined])),
-        ...Object.fromEntries(
-          ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR']
-            .filter((key) => globalThis.process.env[key] !== undefined)
-            .map((key) => [key, globalThis.process.env[key]]),
-        ),
-        ...filterClaudeEnvironment(options.env, this.config.passEnv),
-        ...(this.config.profileRef !== 'default'
-          ? { CLAUDE_CONFIG_DIR: this.config.profileRef }
-          : {}),
-      },
+      env: spawnEnvironment(options.env, this.config.passEnv, this.config.profileRef),
     })
     const process = new DshSpawnedProcess(handle, (exit) => {
       this.#lastExit = exit

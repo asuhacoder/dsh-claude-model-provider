@@ -1,15 +1,24 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import { resolveConfig } from '../src/index.js'
-import { bindLoginGate, profileLoginHeld, ProfileLoginGate } from '../src/login-exchange.js'
+import { bindLoginGate, profileLoginHeld, ProfileLoginGate } from '../src/accounts/login-hold.js'
 import { parseLoginPayload } from '../src/login-view.js'
 import type { LoginIntent } from '../src/login-view.js'
 import { choose, StickyRouter } from '../src/routing/router.js'
-import type { Account, AccountState, Binding, Reservation } from '../src/routing/types.js'
+import type { Account, AccountState } from '../src/accounts/account.js'
+import type { Binding, Reservation } from '../src/routing/types.js'
 import { SubscriptionProvider } from '../src/sessions/provider.js'
 import { StateStore } from '../src/storage/store.js'
 import { AccountController } from '../src/ui/controller.js'
@@ -737,7 +746,13 @@ it('fails accounts add --login with STATE_IN_USE before a child exists', async (
 })
 
 it('keeps gate writes out of the router and the provider', () => {
-  for (const path of ['src/routing/router.ts', 'src/sessions/provider.ts']) {
+  for (const path of [
+    'src/routing/router.ts',
+    'src/sessions/provider.ts',
+    'src/sessions/recovery.ts',
+    'src/sessions/failure.ts',
+    'src/sessions/login-check.ts',
+  ]) {
     const text = readFileSync(path, 'utf8')
     expect(text).toContain('profileLoginHeld')
     expect(text).not.toContain('bindLoginGate')
@@ -759,5 +774,43 @@ it('keeps gate writes out of the router and the provider', () => {
     const text = readFileSync(path, 'utf8')
     expect(text).not.toContain('login-exchange')
     expect(text).not.toContain('login-pty')
+  }
+})
+
+it('removes the staging profile and drops a pending verify when torn down mid-verify', async () => {
+  const s = new StateStore(':memory:')
+  s.set('accounts', 'A', row('AUTH_REQUIRED', '/tmp/claude-primary', 'primary'))
+  const pty = new FakePty()
+  pty.exitOnRegister = true
+  let staging = ''
+  let finish: (account: Account) => void = () => {}
+  const verify = vi.fn(
+    (_store: StateStore, _command: string, _alias: string, profileRef: string) => {
+      staging = profileRef
+      return new Promise<Account>((resolve) => {
+        finish = resolve
+      })
+    },
+  )
+  const commitLogin = vi.fn(commit)
+  const c = new AccountController(() => s, 'claude', undefined, {
+    verify,
+    commit: commitLogin,
+    spawnLogin: () => pty,
+  })
+  try {
+    const opened = c.login(open('primary', { profile: '/tmp/claude-primary' }))
+    await vi.waitFor(() => expect(verify).toHaveBeenCalledOnce())
+    expect(existsSync(staging)).toBe(true)
+    expect(profileLoginHeld(s, '/tmp/claude-primary')).toBe(true)
+    c.dispose()
+    expect(existsSync(staging)).toBe(false)
+    expect(profileLoginHeld(s, '/tmp/claude-primary')).toBe(false)
+    finish(row('READY', '/tmp/claude-primary', 'primary'))
+    expect((await opened).exchange.phase).toBe('finishing')
+    expect(commitLogin).not.toHaveBeenCalled()
+    expect(s.get('accounts', 'A')?.state).toBe('AUTH_REQUIRED')
+  } finally {
+    s.close()
   }
 })

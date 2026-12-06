@@ -22,9 +22,8 @@ const { ClaudeCodeAdapter, resolveConfig } = await import(pathToFileURL(join(lib
 const { SubscriptionProvider } = await import(pathToFileURL(join(library, 'sessions/provider.js')))
 const { StateStore } = await import(pathToFileURL(join(library, 'storage/store.js')))
 const { verifyAccount } = await import(pathToFileURL(join(library, 'auth/official.js')))
-const { StickyRouter, blockedUntil } = await import(
-  pathToFileURL(join(library, 'routing/router.js'))
-)
+const { StickyRouter } = await import(pathToFileURL(join(library, 'routing/router.js')))
+const { blockedUntil } = await import(pathToFileURL(join(library, 'accounts/quota.js')))
 const originalCwd = process.cwd(),
   root = mkdtempSync(join(tmpdir(), 'dsh-protocol-live-'))
 const reportPath = resolve(arg('--report'))

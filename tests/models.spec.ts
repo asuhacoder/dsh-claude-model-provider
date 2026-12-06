@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 import {
   ClaudeCodeAdapter,
   resolveConfig,

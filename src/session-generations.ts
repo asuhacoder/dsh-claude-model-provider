@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { ResolvedConfig } from './index.js'
+import type { ResolvedConfig } from './config.js'
 
 export type SessionMaxTurns =
   | { readonly maxTurns: number; readonly source: 'session' }

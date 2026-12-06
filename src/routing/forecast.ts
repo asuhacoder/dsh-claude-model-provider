@@ -1,5 +1,7 @@
-import type { Account, Reservation } from './types.js'
-import { availableWork, blockedUntil, choose, type RouteRequest } from './router.js'
+import { stateAllows, type Account } from '../accounts/account.js'
+import { availableWork, blockedUntil } from '../accounts/quota.js'
+import type { Reservation } from './types.js'
+import { choose, type RouteRequest } from './router.js'
 export interface DebitSample {
   identity: string
   window: string
@@ -184,7 +186,7 @@ export function shadowForecast(
   const pool = accounts
     .filter(
       (a) =>
-        ['READY', 'DRAINING', 'COOLDOWN'].includes(a.state) &&
+        stateAllows(a.state, 'routable') &&
         a.models[req.model] !== undefined &&
         (req.effort === undefined || a.models[req.model]!.includes(req.effort)) &&
         blockedUntil(a, req.model, req.now) === undefined,

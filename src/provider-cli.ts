@@ -5,7 +5,7 @@ import { isCliEntrypoint } from './entrypoint.js'
 import { StateStore, recoverStateLock } from './storage/store.js'
 import { officialStatus } from './auth/official.js'
 import { defaultStateDirectory } from './storage/paths.js'
-import { RouteBlocked, type Account, type Binding } from './routing/types.js'
+import { RouteBlocked, type Binding } from './routing/types.js'
 import { runDoctor } from './doctor.js'
 import { AccountController } from './ui/controller.js'
 import { resolveCliState } from './cli-state.js'
@@ -164,16 +164,16 @@ export async function runProviderCli(args: string[], deps: CliDependencies = {})
       }
     } else if (args[0] === 'explain-route') {
       const selected = args[1]
-        ? [open(true).get<Binding>('bindings', args[1])].filter(
+        ? [open(true).get('bindings', args[1])].filter(
             (binding): binding is Binding => binding !== undefined,
           )
-        : open(true).list<Binding>('bindings')
+        : open(true).list('bindings')
       output(selected.map((binding) => ({ ...binding, identity: binding.identity.slice(0, 12) })))
     } else if (args[0] === 'diagnostics' && args[1] === 'export' && args.includes('--redacted')) {
       const s = open(true)
       output({
         schema: 1,
-        accounts: s.list<Account>('accounts').map((a) => ({
+        accounts: s.list('accounts').map((a) => ({
           id: s.hash(a.identity).slice(0, 16),
           state: a.state,
           quotaKnown: a.windows.length > 0,

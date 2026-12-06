@@ -16,8 +16,10 @@ import {
   type SpawnOptions,
 } from '@anthropic-ai/claude-agent-sdk'
 import { AsyncQueue } from './async-queue.js'
-import { filterClaudeEnvironment, sdkEnvironment } from './process.js'
-import { DSH_MCP_SERVER_NAME, DshToolServer } from './tool-server.js'
+import { filterClaudeEnvironment, sdkEnvironment } from './claude/env.js'
+import { dshToolOptions, isolatedQueryOptions } from './claude/sdk-options.js'
+import { DSH_MCP_SERVER_NAME, DSH_MCP_TOOL_PREFIX, DshToolServer } from './tool-server.js'
+import { unrefDelay, unrefTimeout } from './concurrency.js'
 
 export const MAX_DOCTOR_OUTPUT_BYTES = 64 * 1_024
 export const DOCTOR_REPLY = 'DSH_CLAUDE_DOCTOR_OK'
@@ -199,11 +201,10 @@ export function runDoctorCommand(
     }
     child.once('error', () => finish(null, null))
     child.once('close', finish)
-    const timer = setTimeout(() => {
+    const timer = unrefTimeout(() => {
       timedOut = true
       child.kill('SIGKILL')
     }, options.timeoutMs)
-    timer.unref()
   })
 }
 
@@ -237,10 +238,7 @@ class DoctorProcessTracker {
     let clean = true
     await Promise.race([
       Promise.all(pending.map(([, settled]) => settled)),
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, Math.min(timeoutMs, 5_000))
-        timer.unref()
-      }),
+      unrefDelay(Math.min(timeoutMs, 5_000)),
     ])
     for (const [child] of pending) {
       if (!this.#processes.has(child)) continue
@@ -248,13 +246,7 @@ class DoctorProcessTracker {
       child.kill('SIGKILL')
     }
     const forced = [...this.#processes.values()]
-    await Promise.race([
-      Promise.allSettled(forced),
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 1_000)
-        timer.unref()
-      }),
-    ])
+    await Promise.race([Promise.allSettled(forced), unrefDelay(1_000)])
     return clean
   }
 }
@@ -300,34 +292,25 @@ export async function probeClaudeSdk(options: {
   let text = ''
   let stream: ReturnType<typeof sdkQuery> | undefined
   let timedOut = false
-  const timer = setTimeout(() => {
+  const timer = unrefTimeout(() => {
     timedOut = true
     abortController.abort(new Error('Claude doctor SDK probe timed out'))
     stream?.close()
   }, options.timeoutMs)
-  timer.unref()
   try {
     const sdkOptions: ClaudeSdkOptions = {
+      ...isolatedQueryOptions(),
+      ...dshToolOptions(server.config),
       abortController,
-      allowedTools: [`mcp__${DSH_MCP_SERVER_NAME}__*`],
       cwd: options.cwd,
       env: sdkEnvironment([]),
-      hooks: {},
       includePartialMessages: false,
-      managedSettings: { disableAllHooks: true },
       maxTurns: 1,
-      mcpServers: { [DSH_MCP_SERVER_NAME]: server.config },
       model: options.model,
-      permissionMode: 'dontAsk',
       persistSession: false,
-      plugins: [],
       settings: { disableAllHooks: true },
-      settingSources: [],
-      skills: [],
       spawnClaudeCodeProcess: tracker.spawn,
-      strictMcpConfig: true,
       systemPrompt: `Transport diagnostic. Reply with exactly ${DOCTOR_REPLY} and nothing else.`,
-      tools: [],
       ...(options.executablePath === undefined
         ? {}
         : { pathToClaudeCodeExecutable: options.executablePath }),
@@ -360,9 +343,7 @@ export async function probeClaudeSdk(options: {
           mcpConnected = message.mcp_servers.some(
             (entry) => entry.name === DSH_MCP_SERVER_NAME && entry.status === 'connected',
           )
-          dshOnlyTools = message.tools.every((name) =>
-            name.startsWith(`mcp__${DSH_MCP_SERVER_NAME}__`),
-          )
+          dshOnlyTools = message.tools.every((name) => name.startsWith(DSH_MCP_TOOL_PREFIX))
           if (!options.live) break
         }
         if (options.live) {

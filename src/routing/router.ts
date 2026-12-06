@@ -1,73 +1,29 @@
 import { createHash } from 'node:crypto'
-import { profileLoginHeld } from '../login-exchange.js'
-import { StateStore } from '../storage/store.js'
 import {
+  loginRequired,
   preferredAccountLabel,
-  RouteBlocked,
+  routable,
+  stateAllows,
   subscriptionLoginRequired,
   type Account,
-  type Binding,
   type QuotaWindow,
-  type Reservation,
-} from './types.js'
+} from '../accounts/account.js'
+import { profileLoginHeld } from '../accounts/login-hold.js'
+import {
+  activeBlocks,
+  availableWork,
+  blockedUntil,
+  withObservedWindow,
+  withServedModel,
+} from '../accounts/quota.js'
+import { StateStore, updateAccount } from '../storage/store.js'
+import { RouteBlocked, type Binding, type Reservation } from './types.js'
 export interface RouteRequest {
   session: string
   requestId: string
   model: string
   effort?: string
   now: number
-}
-export function matchesScope(scope: string, model: string): boolean {
-  return (
-    scope === '*' ||
-    scope === model ||
-    (['opus', 'sonnet', 'haiku'].includes(scope) && model.startsWith('claude-' + scope + '-'))
-  )
-}
-// Claude can lift a limit before its stored reset, and only a real request can show that.
-export const HARD_BLOCK_PROBE_INTERVAL_MS = 5 * 60_000
-function activeBlocks(account: Account, model: string, now: number): QuotaWindow[] {
-  return account.windows.filter(
-    (w) => matchesScope(w.scope, model) && (w.hardBlockedUntil ?? 0) > now,
-  )
-}
-export function blockedUntil(
-  account: Account,
-  model: string,
-  now: number,
-  probe = true,
-): number | undefined {
-  const blocks = activeBlocks(account, model, now)
-  if (!blocks.length) return undefined
-  const until = Math.max(...blocks.map((w) => w.hardBlockedUntil!))
-  if (!probe) return until
-  const probeAt =
-    Math.max(...blocks.map((w) => w.probedAt ?? w.observedAt)) + HARD_BLOCK_PROBE_INTERVAL_MS
-  if (probeAt <= now) return undefined
-  return Math.min(probeAt, until)
-}
-export function availableWork(
-  account: Account,
-  model: string,
-  now: number,
-  reservations: readonly Reservation[],
-): number | undefined {
-  const windows = account.windows.filter(
-    (w) => matchesScope(w.scope, model) && (w.resetsAt === undefined || w.resetsAt > now),
-  )
-  if (!windows.length || windows.some((w) => w.remainingWork === undefined)) return undefined
-  return Math.max(
-    0,
-    Math.min(
-      ...windows.map(
-        (w) =>
-          w.remainingWork! -
-          reservations
-            .filter((r) => r.identity === account.identity && r.epochs[w.key] === w.epoch)
-            .reduce((n, r) => n + r.predictedWork, 0),
-      ),
-    ),
-  )
 }
 export function serves(account: Account, model: string, effort: string | undefined): boolean {
   const efforts = account.models[model]
@@ -79,12 +35,7 @@ function eligible(
   excluded: ReadonlySet<string>,
   profileHeld: (profileRef: string) => boolean,
 ): boolean {
-  return (
-    !excluded.has(a.identity) &&
-    !profileHeld(a.profileRef) &&
-    ['READY', 'DRAINING', 'COOLDOWN'].includes(a.state) &&
-    serves(a, req.model, req.effort)
-  )
+  return !excluded.has(a.identity) && routable(a, profileHeld) && serves(a, req.model, req.effort)
 }
 // A probe spends a user's turn, so it is only worth it when no unblocked account can serve.
 function probeAllowed(
@@ -144,7 +95,7 @@ export function choose(
 export class StickyRouter {
   constructor(readonly store: StateStore) {}
   register(account: Account): void {
-    const old = this.store.get<Account>('accounts', account.identity)
+    const old = this.store.get('accounts', account.identity)
     this.store.set(
       'accounts',
       account.identity,
@@ -159,16 +110,16 @@ export class StickyRouter {
   }
   route(req: RouteRequest): Binding {
     return this.store.transaction(() => {
-      const reservations = this.store.list<Reservation>('reservations')
-      const previous = this.store.get<Binding>('bindings', req.session)
+      const reservations = this.store.list('reservations')
+      const previous = this.store.get('bindings', req.session)
       let binding: Binding
       if (previous) {
-        const account = this.store.get<Account>('accounts', previous.identity)
+        const account = this.store.get('accounts', previous.identity)
         if (account?.state === 'LOGIN_REQUIRED')
           throw subscriptionLoginRequired(
             preferredAccountLabel(account.aliases, account.profileRef),
           )
-        if (!account || !['READY', 'DRAINING', 'COOLDOWN'].includes(account.state))
+        if (!account || !stateAllows(account.state, 'routable'))
           throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
         if (!serves(account, req.model, req.effort))
           throw new RouteBlocked('MODEL_CAPABILITY_UNAVAILABLE')
@@ -176,11 +127,8 @@ export class StickyRouter {
           account,
           req.model,
           req.now,
-          probeAllowed(
-            this.store.list<Account>('accounts'),
-            req,
-            new Set([account.identity]),
-            (p) => profileLoginHeld(this.store, p),
+          probeAllowed(this.store.list('accounts'), req, new Set([account.identity]), (p) =>
+            profileLoginHeld(this.store, p),
           ),
         )
         if (until !== undefined) throw new RouteBlocked('BOUND_ACCOUNT_COOLDOWN', until)
@@ -208,7 +156,7 @@ export class StickyRouter {
         if (req.effort === undefined) delete binding.effort
       } else {
         const account = choose(
-          this.store.list<Account>('accounts'),
+          this.store.list('accounts'),
           req,
           reservations,
           new Set<string>(),
@@ -225,7 +173,7 @@ export class StickyRouter {
           reason: 'work-conserving-sticky',
         }
       }
-      const account = this.store.get<Account>('accounts', binding.identity)!
+      const account = this.store.get('accounts', binding.identity)!
       if (profileLoginHeld(this.store, account.profileRef))
         throw subscriptionLoginRequired(preferredAccountLabel(account.aliases, account.profileRef))
       const probes = activeBlocks(account, req.model, req.now)
@@ -247,32 +195,14 @@ export class StickyRouter {
     this.store.delete('reservations', requestId)
   }
   observe(identity: string, window: QuotaWindow): void {
-    const a = this.store.get<Account>('accounts', identity)
-    if (!a) return
-    const old = a.windows.find((w) => w.key === window.key && w.scope === window.scope)
-    if (old && old.observedAt > window.observedAt) return
-    a.windows = a.windows.filter((w) => !(w.key === window.key && w.scope === window.scope))
-    a.windows.push(window)
-    this.store.set('accounts', identity, a)
+    updateAccount(this.store, identity, (a) => withObservedWindow(a, window))
   }
-  /** A turn the account completed for this model outranks every block stored before it began. */
   served(identity: string, model: string, since: number, now: number): void {
-    const a = this.store.get<Account>('accounts', identity)
-    if (!a) return
-    const stale = activeBlocks(a, model, now).filter((w) => w.observedAt < since)
-    for (const w of stale) {
-      delete w.hardBlockedUntil
-      delete w.probedAt
-      w.observedAt = now
-    }
-    if (stale.length) this.store.set('accounts', identity, a)
+    updateAccount(this.store, identity, (a) => withServedModel(a, model, since, now))
   }
   /** A failed official login check is account state: routing stops until a login verifies. */
   loginRequired(identity: string): void {
-    const a = this.store.get<Account>('accounts', identity)
-    if (!a || a.state === 'LOGIN_REQUIRED') return
-    a.state = 'LOGIN_REQUIRED'
-    this.store.set('accounts', identity, a)
+    updateAccount(this.store, identity, loginRequired)
   }
   migrate(
     req: RouteRequest,
@@ -281,45 +211,35 @@ export class StickyRouter {
   ): Binding {
     if (!safeBoundary) throw new RouteBlocked('UNSAFE_MIGRATION')
     return this.store.transaction(() => {
-      const old = this.store.get<Binding>('bindings', req.session)
+      const old = this.store.get('bindings', req.session)
       if (!old || old.pendingTools.length) throw new RouteBlocked('OUTCOME_UNKNOWN')
-      const previousAccount = this.store.get<Account>('accounts', old.identity)
+      const previousAccount = this.store.get('accounts', old.identity)
       let bindingReason: string
       switch (reason) {
         case 'quota':
-          if (
-            !previousAccount ||
-            !['READY', 'DRAINING', 'COOLDOWN'].includes(previousAccount.state)
-          )
+          if (!previousAccount || !stateAllows(previousAccount.state, 'routable'))
             throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
           if (blockedUntil(previousAccount, req.model, req.now, false) === undefined)
             throw new RouteBlocked('QUOTA_MIGRATION_UNCONFIRMED')
           bindingReason = 'confirmed-quota-migration'
           break
         case 'unavailable':
-          if (
-            previousAccount !== undefined &&
-            previousAccount.state !== 'DISABLED' &&
-            previousAccount.state !== 'LOGIN_REQUIRED'
-          )
+          if (previousAccount !== undefined && !stateAllows(previousAccount.state, 'replaceable'))
             throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
           bindingReason = 'bound-account-replaced'
           break
         case 'capability':
-          if (
-            !previousAccount ||
-            !['READY', 'DRAINING', 'COOLDOWN'].includes(previousAccount.state)
-          )
+          if (!previousAccount || !stateAllows(previousAccount.state, 'routable'))
             throw new RouteBlocked('BOUND_ACCOUNT_UNAVAILABLE')
           if (serves(previousAccount, req.model, req.effort))
             throw new RouteBlocked('CAPABILITY_MIGRATION_UNCONFIRMED')
           if (
             !this.store
-              .list<Account>('accounts')
+              .list('accounts')
               .some(
                 (a) =>
                   a.identity !== old.identity &&
-                  ['READY', 'DRAINING', 'COOLDOWN'].includes(a.state) &&
+                  stateAllows(a.state, 'routable') &&
                   serves(a, req.model, req.effort),
               )
           )
@@ -331,12 +251,12 @@ export class StickyRouter {
           throw new RouteBlocked('UNSAFE_MIGRATION', undefined, { cause: unexpected })
         }
       }
-      if (this.store.list<Reservation>('reservations').some((r) => r.session === req.session))
+      if (this.store.list('reservations').some((r) => r.session === req.session))
         throw new RouteBlocked('SESSION_BUSY')
       const account = choose(
-        this.store.list<Account>('accounts'),
+        this.store.list('accounts'),
         req,
-        this.store.list<Reservation>('reservations'),
+        this.store.list('reservations'),
         new Set([old.identity]),
         (profileRef) => profileLoginHeld(this.store, profileRef),
       )
@@ -352,7 +272,7 @@ export class StickyRouter {
     })
   }
   fence(session: string, generation: number): void {
-    if (this.store.get<Binding>('bindings', session)?.generation !== generation)
+    if (this.store.get('bindings', session)?.generation !== generation)
       throw new RouteBlocked('STALE_GENERATION')
   }
 }

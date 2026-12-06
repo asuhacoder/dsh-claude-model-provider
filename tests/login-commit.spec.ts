@@ -9,7 +9,7 @@ vi.mock('node:child_process', async (original) => ({
   execFile: fake.execFile,
 }))
 import { parseLoginPayload } from '../src/login-view.js'
-import type { Account, AccountState } from '../src/routing/types.js'
+import type { Account, AccountState } from '../src/accounts/account.js'
 import { StateStore } from '../src/storage/store.js'
 import { AccountController } from '../src/ui/controller.js'
 import type { LoginPty, LoginPtyExit } from '../src/ui/login-pty.js'

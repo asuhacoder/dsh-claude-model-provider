@@ -4,9 +4,13 @@ import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import { ClaudeCodeAdapter, PROVIDER_ID, resolveConfig } from '../src/index.js'
 import type { OfficialCatalog } from '../src/auth/official.js'
-import { MODEL_LIST_RETRY_MS, MODEL_LIST_TTL_MS, ModelListRefresher } from '../src/model-refresh.js'
+import {
+  MODEL_LIST_RETRY_MS,
+  MODEL_LIST_TTL_MS,
+  ModelListRefresher,
+} from '../src/accounts/model-lists.js'
 import { StickyRouter } from '../src/routing/router.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 import { SubscriptionProvider } from '../src/sessions/provider.js'
 import { StateStore } from '../src/storage/store.js'
 
