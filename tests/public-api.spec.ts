@@ -62,8 +62,11 @@ function describeSymbol(checker: ts.TypeChecker, exported: ts.Symbol): string {
   if (target.flags & ts.SymbolFlags.Class) {
     parts.push(`instance { ${members(checker.getDeclaredTypeOfSymbol(target)).join('; ')} }`)
   }
-  // Module paths are an implementation detail; the exported shape is the contract.
-  return parts.join(' ').replace(/import\("[^"]*"(?:, \{ with: \{ [^}]* \} \})?\)\./g, '')
+  // Module paths and checker symbol ids are implementation details; the exported shape is the contract.
+  return parts
+    .join(' ')
+    .replace(/import\("[^"]*"(?:, \{ with: \{ [^}]* \} \})?\)\./g, '')
+    .replace(/__@(\w+)@\d+/g, '[Symbol.$1]')
 }
 
 function typeSurface(): Record<string, Record<string, string>> {
