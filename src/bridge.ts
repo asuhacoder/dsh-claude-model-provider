@@ -12,6 +12,8 @@ import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ResolvedConfig } from './config.js'
 import { AsyncQueue } from './async-queue.js'
+import { profileConfigDir } from './claude/env.js'
+import { dshToolOptions, isolatedQueryOptions, quietSettings } from './claude/sdk-options.js'
 import { type AttachmentReader, ClaudeContentEncoder } from './content.js'
 import { ClaudeDiagnostics } from './diagnostics.js'
 import { noteCleanupFailure, type ProcessExit } from './failure-evidence.js'
@@ -30,11 +32,13 @@ import {
 } from './input.js'
 import { ClaudeOutputTranslator } from './output.js'
 import { ClaudeProcessFactory, resolveClaudeExecutable, sdkEnvironment } from './process.js'
+import { KeyedQueue } from './routing/control.js'
 import { RouteBlocked } from './routing/types.js'
 import { createReplayEnvelope } from './replay.js'
 import { resolveClaudeEffort } from './models.js'
 import { resolveSessionMaxTurns } from './session-generations.js'
-import { DSH_MCP_SERVER_NAME, DshToolServer } from './tool-server.js'
+import { DshToolServer } from './tool-server.js'
+import { unrefTimeout } from './timers.js'
 import { UsageTracker, type UsageSnapshot, type UsageTelemetryDelta } from './usage.js'
 
 export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
@@ -53,27 +57,12 @@ export type ClaudeQueryFactory = (request: ClaudeQueryRequest) => ClaudeQuery
 
 export const defaultQueryFactory: ClaudeQueryFactory = (request) => sdkQuery(request) as Query
 
-class AsyncMutex {
-  #tail: Promise<void> = Promise.resolve()
-
-  async acquire(): Promise<() => void> {
-    let release!: () => void
-    const current = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const prior = this.#tail
-    this.#tail = prior.then(() => current)
-    await prior
-    return release
-  }
-}
-
 class SessionBridge {
   readonly #input = new AsyncQueue<SDKUserMessage>()
   readonly #output = new AsyncQueue<SDKMessage>()
   readonly #cursor: LiveInputCursor
   readonly #usage = new UsageTracker()
-  readonly #mutex = new AsyncMutex()
+  readonly #turns = new KeyedQueue()
   readonly #abortController = new AbortController()
   readonly #toolServer: DshToolServer
   #query: ClaudeQuery | undefined
@@ -145,40 +134,24 @@ class SessionBridge {
       signal,
     )
     const options: ClaudeSdkOptions = {
+      ...isolatedQueryOptions(),
+      ...dshToolOptions(this.#toolServer.config),
       abortController: this.#abortController,
-      allowedTools: [`mcp__${DSH_MCP_SERVER_NAME}__*`],
       cwd: processCwd(),
       env: {
         ...sdkEnvironment(this.config.passEnv),
         ...(maxTokens === undefined ? {} : { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }),
-        ...(this.config.profileRef !== 'default'
-          ? { CLAUDE_CONFIG_DIR: this.config.profileRef }
-          : {}),
+        ...profileConfigDir(this.config.profileRef),
       },
-      hooks: {},
       includePartialMessages: true,
-      managedSettings: { disableAllHooks: true },
-      mcpServers: { [DSH_MCP_SERVER_NAME]: this.#toolServer.config },
       model,
       ...(effort === undefined ? {} : { effort }),
-      permissionMode: 'dontAsk',
       persistSession: true,
-      plugins: [],
-      settings: {
-        disableAllHooks: true,
-        fastMode: false,
-        autoMemoryEnabled: false,
-        autoCompactEnabled: false,
-        fallbackModel: [],
-      },
+      settings: { ...quietSettings(), fallbackModel: [] },
       promptSuggestions: false,
       maxTurns: limit.maxTurns,
-      settingSources: [],
-      skills: [],
       spawnClaudeCodeProcess: this.processFactory.spawn,
-      strictMcpConfig: true,
       systemPrompt: system ?? '',
-      tools: [],
       ...(start.mode === 'exact'
         ? {
             resume: start.resume,
@@ -237,7 +210,7 @@ class SessionBridge {
     model: string,
     control: PrepareStepOptions = {},
   ): AsyncIterable<StreamChunk> {
-    const release = await this.#mutex.acquire()
+    const release = await this.#turns.acquire('')
     let committed = false
     const onAbort = () => this.#invalidate(abortError(options.signal?.reason))
     try {
@@ -475,9 +448,10 @@ export class BridgeManager {
     this.#cancelEviction(key)
     if (!bridge.evictable || this.#bridges.get(key) !== bridge) return
     const delay = Math.max(0, bridge.lastUsedAt + this.config.sessionIdleMs - Date.now())
-    const timer = setTimeout(() => void this.#evict(key, bridge), delay)
-    timer.unref?.()
-    this.#evictionTimers.set(key, timer)
+    this.#evictionTimers.set(
+      key,
+      unrefTimeout(() => void this.#evict(key, bridge), delay),
+    )
   }
 
   async #remove(key: string | undefined, bridge: SessionBridge): Promise<void> {

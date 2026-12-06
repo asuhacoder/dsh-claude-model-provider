@@ -8,6 +8,8 @@ import { noteFailureDetail } from '../failure-evidence.js'
 import { type Account, subscriptionLoginRequired } from '../accounts/account.js'
 import { RouteBlocked } from '../routing/types.js'
 import { StateStore } from '../storage/store.js'
+import { authStatusEnvironment } from '../claude/env.js'
+import { isolatedQueryOptions, quietSettings } from '../claude/sdk-options.js'
 const execute = promisify(execFile)
 const BILLING =
   /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)|ANTHROPIC_FOUNDRY_BASE_URL|CLAUDE_CODE_API_KEY_HELPER)$/i
@@ -22,25 +24,7 @@ export function profileEnvironment(
 ): NodeJS.ProcessEnv {
   if (profileRef !== 'default' && !isAbsolute(profileRef))
     throw new RouteBlocked('PROFILE_MUST_BE_ABSOLUTE')
-  const result: NodeJS.ProcessEnv = {}
-  for (const key of [
-    'HOME',
-    'USERPROFILE',
-    'APPDATA',
-    'LOCALAPPDATA',
-    'HOMEDRIVE',
-    'HOMEPATH',
-    'PATH',
-    'SystemRoot',
-    'USER',
-    'LOGNAME',
-    'TMPDIR',
-    'TEMP',
-    'TMP',
-  ])
-    if (env[key] !== undefined) result[key] = env[key]
-  if (profileRef !== 'default') result.CLAUDE_CONFIG_DIR = profileRef
-  return result
+  return authStatusEnvironment(profileRef, env)
 }
 export interface OfficialStatus {
   loggedIn: boolean
@@ -172,21 +156,10 @@ export async function officialModels(command: string, profileRef: string): Promi
     options: {
       pathToClaudeCodeExecutable: command,
       env: profileEnvironment(profileRef),
-      tools: [],
+      ...isolatedQueryOptions(),
       mcpServers: {},
-      strictMcpConfig: true,
-      settingSources: [],
-      hooks: {},
-      skills: [],
-      plugins: [],
-      settings: {
-        disableAllHooks: true,
-        fastMode: false,
-        autoMemoryEnabled: false,
-        autoCompactEnabled: false,
-      },
+      settings: quietSettings(),
       systemPrompt: 'DSH control-only capability check.',
-      permissionMode: 'dontAsk',
       persistSession: false,
     },
   })

@@ -21,3 +21,17 @@ Added:
 
 - `src/sessions/turn.ts` `recordAttempt` (was `src/sessions/provider.ts:445`): an attempt that migrates (quota, or official login lost) writes its usage row at once. When routing for the next attempt then fails (`POOL_UNAVAILABLE`, `QUEUE_DEADLINE`, ...), the request's terminal evidence is attached to the already-recorded attempt and never stored, so `usage` has no row with the code the user saw. Kept: changing it adds a usage row per such request and changes the stored rows.
 - `src/sessions/turn.ts` `failureEvidence` (was `src/sessions/provider.ts:425,564`): `observed` is not reset per attempt, so an attempt that fails before generating (login check, `EXTRA_USAGE_OFF_UNCONFIRMED`, `ACCOUNT_STATE_CHANGED`) stores the previous attempt's SDK trail in its evidence. Kept: evidence is stored state.
+
+## Unit 5
+
+No existing test was edited or deleted.
+
+Added:
+
+- tests/sdk-options.spec.ts: pins, as literals under a fixed ambient environment, the full SDK options object that each caller passes (`BridgeManager` session query, `officialModels`, doctor `probeClaudeSdk`), including the key order of `settings` and of the auth-status environment, plus the exact environment a managed SDK child and `claude auth status` receive. Written against the pre-refactor code first, then kept green through the move to `src/claude/sdk-options.ts` and `src/claude/env.ts`.
+- tests/timers.spec.ts: pins `unrefTimeout` (fires once, unref'd, cancellable) and `unrefDelay`, the new `src/timers.ts` seam.
+
+Kept apart on purpose:
+
+- `addUsage` (`src/metrics/history.ts:33`) and `sumModelUsage` (`src/usage.ts:110`) are not merged. `addUsage` validates only the right-hand counters (safe non-negative integer, else `INVALID_USAGE_COUNTER`) and keeps absent fields absent. `sumModelUsage` normalizes every model entry, sums all five fields and validates the totals with the `CLAUDE_*` usage errors. Same arithmetic, different validation and errors.
+- The doctor probe keeps `settings: { disableAllHooks: true }` only, while the session query and the model-list probe use the full quiet settings. That difference is today's behavior and stays visible at the doctor call site.

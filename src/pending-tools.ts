@@ -4,6 +4,7 @@ import type { ToolCallId as CallId, ToolCallBlock } from '@deepseek-ai/dsh-llm'
 import { ClaudeContentEncoder } from './content.js'
 import { ClaudePluginError, toolProtocolError, toolTimeout } from './errors.js'
 import { noteFailureDetail } from './failure-evidence.js'
+import { unrefTimeout } from './timers.js'
 import { canonicalToolJson, matchesEmittedToolArguments } from './json.js'
 
 export { canonicalToolJson } from './json.js'
@@ -90,8 +91,7 @@ export class PendingTools {
     if (entry.onAbort !== undefined) entry.signal?.removeEventListener('abort', entry.onAbort)
   }
 
-  #fail(error: ClaudePluginError): ClaudePluginError {
-    if (this.#failure !== undefined) return this.#failure
+  #settle(error: ClaudePluginError): void {
     this.#failure = error
     const entries = [...this.#pending.values()]
     this.#pending.clear()
@@ -100,6 +100,11 @@ export class PendingTools {
       entry.reject(error)
     }
     this.#notify()
+  }
+
+  #fail(error: ClaudePluginError): ClaudePluginError {
+    if (this.#failure !== undefined) return this.#failure
+    this.#settle(error)
     this.onFailure(error)
     return error
   }
@@ -149,12 +154,11 @@ export class PendingTools {
     const onAbort = () => {
       this.#fail(toolProtocolError(`Claude cancelled pending MCP tool ${JSON.stringify(input.id)}`))
     }
-    const timer = setTimeout(() => {
+    const timer = unrefTimeout(() => {
       this.#fail(
         toolTimeout(`DSH tool result timed out for Claude tool-use ID ${JSON.stringify(input.id)}`),
       )
     }, this.timeoutMs)
-    timer.unref?.()
     const entry: PendingEntry = {
       id: input.id,
       name: input.name,
@@ -192,14 +196,13 @@ export class PendingTools {
         if (this.#pending.size >= expected || this.#failure !== undefined) finish()
       }
       const onAbort = () => finish(toolProtocolError('DSH tool boundary wait was aborted'))
-      const timer = setTimeout(
+      const timer = unrefTimeout(
         () =>
           finish(
             toolProtocolError('Claude MCP handlers did not register before the tool boundary'),
           ),
         MCP_HANDLER_REGISTRATION_TIMEOUT_MS,
       )
-      timer.unref?.()
       this.#waiters.add(onChange)
       signal?.addEventListener('abort', onAbort, { once: true })
       if (signal?.aborted === true) onAbort()
@@ -302,15 +305,7 @@ export class PendingTools {
   }
 
   dispose(error = toolProtocolError('Claude pending tool registry was disposed')): void {
-    if (this.#failure !== undefined) return
-    this.#failure = error
-    const entries = [...this.#pending.values()]
-    this.#pending.clear()
-    for (const entry of entries) {
-      this.#cleanup(entry)
-      entry.reject(error)
-    }
-    this.#notify()
+    if (this.#failure === undefined) this.#settle(error)
   }
 }
 
