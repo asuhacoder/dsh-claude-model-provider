@@ -4,6 +4,7 @@ import type {
   SDKResultMessage,
 } from '@anthropic-ai/claude-agent-sdk'
 import type { ContentBlock, FinishReason, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
+import { assistantFailure } from './claude/sdk-failure.js'
 import { CLAUDE_ERROR_CODES, claudeError, protocolError, toolProtocolError } from './errors.js'
 import { noteFailureDetail } from './failure-evidence.js'
 import { completesStringifiedJson, matchesEmittedToolArguments } from './json.js'
@@ -23,65 +24,40 @@ type OpenBlock =
     }
 
 function resultFailure(error: SDKAssistantMessageError | undefined, result: SDKResultMessage) {
-  switch (error) {
-    case 'authentication_failed':
-    case 'oauth_org_not_allowed':
-    case 'account_on_hold':
-    case 'billing_error':
-    case 'verification_required':
-    case 'cloud_credential_error':
-      return claudeError(
-        CLAUDE_ERROR_CODES.authenticationFailed,
-        'Claude Code authentication or account access failed; run `claude auth login` and retry',
-      )
-    case 'model_not_found':
-      return claudeError(
-        CLAUDE_ERROR_CODES.modelNotFound,
-        'Claude Code rejected the selected model',
-      )
-    case 'rate_limit':
-      return claudeError(CLAUDE_ERROR_CODES.rateLimited, 'Claude Code rate limit was reached')
-    case 'invalid_request':
-      return claudeError(
-        CLAUDE_ERROR_CODES.invalidRequest,
-        'Claude Code rejected the request; check model capacity and request controls',
-      )
-    default:
-      if (result.subtype !== 'success') {
-        const failures = {
-          error_max_turns: [
-            CLAUDE_ERROR_CODES.maxTurns,
-            'Claude Code reached maxGenerations; continue with the saved DSH tool receipts or raise the configured limit',
-          ],
-          error_max_budget_usd: [
-            CLAUDE_ERROR_CODES.maxBudget,
-            'Claude Code reached its configured budget limit',
-          ],
-          error_max_structured_output_retries: [
-            CLAUDE_ERROR_CODES.structuredOutputRetries,
-            'Claude Code exhausted structured-output retries',
-          ],
-          error_during_execution: [
-            CLAUDE_ERROR_CODES.executionFailed,
-            'Claude Code failed during execution',
-          ],
-        } as const
-        const [code, description] = failures[result.subtype]
-        const turns =
-          Number.isSafeInteger(result.num_turns) && result.num_turns >= 0
-            ? result.num_turns
-            : 'unknown'
-        // errors can contain prompt text, paths or secrets. Preserve typed facts only.
-        return claudeError(
-          code,
-          `${description} (SDK subtype=${result.subtype}, turns=${turns}, errorCount=${result.errors?.length ?? 0})`,
-        )
-      }
-      return claudeError(
-        CLAUDE_ERROR_CODES.transportError,
-        `Claude Code ended the turn with ${error ?? 'an unknown execution error'}`,
-      )
+  const known = error === undefined ? undefined : assistantFailure(error).finish
+  if (known !== undefined) return claudeError(known.code, known.message)
+  if (result.subtype !== 'success') {
+    const failures = {
+      error_max_turns: [
+        CLAUDE_ERROR_CODES.maxTurns,
+        'Claude Code reached maxGenerations; continue with the saved DSH tool receipts or raise the configured limit',
+      ],
+      error_max_budget_usd: [
+        CLAUDE_ERROR_CODES.maxBudget,
+        'Claude Code reached its configured budget limit',
+      ],
+      error_max_structured_output_retries: [
+        CLAUDE_ERROR_CODES.structuredOutputRetries,
+        'Claude Code exhausted structured-output retries',
+      ],
+      error_during_execution: [
+        CLAUDE_ERROR_CODES.executionFailed,
+        'Claude Code failed during execution',
+      ],
+    } as const
+    const [code, description] = failures[result.subtype]
+    const turns =
+      Number.isSafeInteger(result.num_turns) && result.num_turns >= 0 ? result.num_turns : 'unknown'
+    // errors can contain prompt text, paths or secrets. Preserve typed facts only.
+    return claudeError(
+      code,
+      `${description} (SDK subtype=${result.subtype}, turns=${turns}, errorCount=${result.errors?.length ?? 0})`,
+    )
   }
+  return claudeError(
+    CLAUDE_ERROR_CODES.transportError,
+    `Claude Code ended the turn with ${error ?? 'an unknown execution error'}`,
+  )
 }
 
 /** One API response inside the SDK turn, as positions into the translator's block lists. */
@@ -641,7 +617,9 @@ export class ClaudeOutputTranslator {
       throw protocolError('Claude omitted completed assistant reconciliation messages')
     }
     if (this.#completed.length > 0 && !sameBlocks(streamed, this.#completed)) {
-      const error = protocolError('Claude partial and completed assistant content did not reconcile')
+      const error = protocolError(
+        'Claude partial and completed assistant content did not reconcile',
+      )
       noteFailureDetail(error, {
         partialBlocks: streamed.length,
         completedBlocks: this.#completed.length,

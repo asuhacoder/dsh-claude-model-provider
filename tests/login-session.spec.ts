@@ -738,7 +738,13 @@ it('fails accounts add --login with STATE_IN_USE before a child exists', async (
 })
 
 it('keeps gate writes out of the router and the provider', () => {
-  for (const path of ['src/routing/router.ts', 'src/sessions/provider.ts']) {
+  for (const path of [
+    'src/routing/router.ts',
+    'src/sessions/provider.ts',
+    'src/sessions/recovery.ts',
+    'src/sessions/failure.ts',
+    'src/sessions/login-check.ts',
+  ]) {
     const text = readFileSync(path, 'utf8')
     expect(text).toContain('profileLoginHeld')
     expect(text).not.toContain('bindLoginGate')

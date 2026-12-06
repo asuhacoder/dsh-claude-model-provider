@@ -3,7 +3,21 @@
 Import-path-only edits (assertions unchanged):
 
 - Unit 2 (accounts domain): `Account`, `AccountState`, `QuotaWindow`, `subscriptionLoginRequired` and the label helpers moved from `src/routing/types.ts` to `src/accounts/account.ts`; `availableWork`, `blockedUntil`, `matchesScope` and `HARD_BLOCK_PROBE_INTERVAL_MS` from `src/routing/router.ts` to `src/accounts/quota.ts`; `ModelListRefresher` and its constants from `src/model-refresh.ts` to `src/accounts/model-lists.ts`; `ProfileLoginGate`, `bindLoginGate` and `profileLoginHeld` from `src/login-exchange.ts` to `src/accounts/login-hold.ts`. 21 spec files updated their imports (including the dynamic import in `tests/forecast.spec.ts`).
+- Unit 3 (sessions): `observeSdk` and `AttemptObservation` moved from `src/sessions/provider.ts` to `src/sessions/observe.ts`; `prepareDshRequest` to `src/sessions/request.ts`; `AUTH_RECHECK_INTERVAL_MS` to `src/sessions/login-check.ts`. `provider.ts` no longer re-exports them.
+  - tests/provider-control.spec.ts: imports `observeSdk` and `AttemptObservation` from `src/sessions/observe.ts` — the observation moved out of the orchestrator.
+  - tests/routing.spec.ts: imports `prepareDshRequest` from `src/sessions/request.ts` — request preparation moved out of the orchestrator.
+  - tests/state-compat.spec.ts: imports `AUTH_RECHECK_INTERVAL_MS` from `src/sessions/login-check.ts` — the login checks moved out of the orchestrator.
+
+Strengthened:
+
+- tests/login-session.spec.ts: `keeps gate writes out of the router and the provider` also checks `src/sessions/recovery.ts`, `src/sessions/failure.ts` and `src/sessions/login-check.ts` — the login-hold reads moved there with the code that makes them, so the rule now covers them too.
 
 Added:
 
 - tests/accounts.spec.ts: pins the account capability table, the named transitions, `updateAccount`, the quota-window rules and observed capacity — the new seams of unit 2.
+- tests/sessions-seams.spec.ts: characterizes every SDK assistant error string (the 13 typed ones plus unknown and prototype-named strings) through both consumers, `output.ts` finishes and the provider's account failure kind, including api_retry and the "temporary never replaces quota" rule; written against the code before unit 3 and kept passing through it. Also pins the new seams of unit 3: the `assistantFailure` table, `classifySdkEvent`, the recovery step order of `routeWithRecovery` (AUTH_REQUIRED recheck before the stale-list reread, one reread per routing, login-lost migration and the held-login exception, the capacity wait and its deadline), `RequestDeadline`, `failureCode` and `finishFailure`.
+
+## Bugs found, not fixed
+
+- `src/sessions/turn.ts` `recordAttempt` (was `src/sessions/provider.ts:445`): an attempt that migrates (quota, or official login lost) writes its usage row at once. When routing for the next attempt then fails (`POOL_UNAVAILABLE`, `QUEUE_DEADLINE`, ...), the request's terminal evidence is attached to the already-recorded attempt and never stored, so `usage` has no row with the code the user saw. Kept: changing it adds a usage row per such request and changes the stored rows.
+- `src/sessions/turn.ts` `failureEvidence` (was `src/sessions/provider.ts:425,564`): `observed` is not reset per attempt, so an attempt that fails before generating (login check, `EXTRA_USAGE_OFF_UNCONFIRMED`, `ACCOUNT_STATE_CHANGED`) stores the previous attempt's SDK trail in its evidence. Kept: evidence is stored state.

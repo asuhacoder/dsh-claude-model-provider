@@ -9,7 +9,7 @@ import { RouteBlocked, type Binding } from '../src/routing/types.js'
 import { type Account } from '../src/accounts/account.js'
 import { ToolLedger } from '../src/sessions/ledger.js'
 import { billingConflicts, profileEnvironment } from '../src/auth/official.js'
-import { prepareDshRequest } from '../src/sessions/provider.js'
+import { prepareDshRequest } from '../src/sessions/request.js'
 const account = (id: string): Account => ({
   identity: id,
   aliases: [id],

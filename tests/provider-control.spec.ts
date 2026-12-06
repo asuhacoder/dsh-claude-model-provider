@@ -2,12 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import {
-  SubscriptionProvider,
-  type ProviderDependencies,
-  observeSdk,
-  type AttemptObservation,
-} from '../src/sessions/provider.js'
+import { SubscriptionProvider, type ProviderDependencies } from '../src/sessions/provider.js'
+import { observeSdk, type AttemptObservation } from '../src/sessions/observe.js'
 import { resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
 import { bindLoginGate, ProfileLoginGate } from '../src/accounts/login-hold.js'

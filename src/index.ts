@@ -1,7 +1,9 @@
 import { AccountController } from './ui/controller.js'
 import { registerClaudeLoginCommand, type ClaudeLoginCommands } from './login-command.js'
 import { registerAccountUi } from './ui/rpc.js'
-import { SubscriptionProvider, prepareDshRequest } from './sessions/provider.js'
+import { finishFailure } from './sessions/failure.js'
+import { SubscriptionProvider } from './sessions/provider.js'
+import { prepareDshRequest } from './sessions/request.js'
 import type { Context } from '@deepseek-ai/cordis'
 import {
   LlmAdapter,
@@ -124,13 +126,10 @@ export class ClaudeCodeAdapter extends LlmAdapter {
     } catch (error: unknown) {
       if (finished) return
       const normalized = normalizeTransportFailure(error, options.signal)
-      yield {
-        type: 'finish',
-        reason:
-          normalized.code === 'CLAUDE_ABORTED'
-            ? { kind: 'aborted', failure: normalized.failure }
-            : { kind: 'error', failure: normalized.failure },
-      }
+      yield finishFailure(
+        normalized.code === 'CLAUDE_ABORTED' ? 'aborted' : 'error',
+        normalized.failure,
+      )
     }
   }
 }

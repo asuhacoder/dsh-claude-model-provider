@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MODEL_LIST_RETRY_MS, MODEL_LIST_TTL_MS } from '../src/accounts/model-lists.js'
 import { HARD_BLOCK_PROBE_INTERVAL_MS } from '../src/accounts/quota.js'
-import { AUTH_RECHECK_INTERVAL_MS } from '../src/sessions/provider.js'
+import { AUTH_RECHECK_INTERVAL_MS } from '../src/sessions/login-check.js'
 import { StateStore } from '../src/storage/store.js'
 
 const directories: string[] = []
