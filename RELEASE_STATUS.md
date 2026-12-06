@@ -1,6 +1,10 @@
-# Release status — 2026-12-06
+# Release status — 2026-12-07
 
-## Current candidate: 0.1.0-next.12
+## Current candidate: 0.1.0-next.13
+
+A `v0.1.0-next.13` tag on `main` publishes the CI-verified tarball to npm `next` with provenance and creates the GitHub prerelease. `latest` is unchanged. It contains the 1M context window advertised while an account has not yet reported its window, the final error code stored after an account hand-over, failure evidence limited to the attempt's own SDK events, no second `SIGKILL` to an exited login CLI, and the internal module reorganization without behavior change described in CHANGELOG.md. No real-account run of this exact artifact is claimed.
+
+## Historical candidate: 0.1.0-next.12
 
 A `v0.1.0-next.12` tag on `main` publishes the CI-verified tarball to npm `next` with provenance and creates the GitHub prerelease. `latest` is unchanged. It contains the whole-block delivery of a response Claude Code resends without streaming, the move of a turn away from an account whose login is gone, the optional per-session turn limit, the preference for accounts without a hard block over a weekly-limited account, and the `mcp__dsh__<name>` tool names after a degraded or cold replay described in CHANGELOG.md. No real-account run of this exact artifact is claimed.
 
