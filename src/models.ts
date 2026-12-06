@@ -12,8 +12,8 @@ export const PROVIDER_NAME = 'Claude Subscription'
 export const BUILTIN_MODEL_ALIASES = ['default', 'sonnet', 'opus', 'haiku'] as const
 export const CLAUDE_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-/** Conservative baseline for the supported Claude families, before SDK usage reports capacity.
- * Extended (e.g. 1M) context is advertised only after it is observed for this account/model.
+/** Conservative baseline for the supported Claude families, used only until SDK usage reports
+ * capacity for some account. Extended (e.g. 1M) context is advertised once it is observed.
  */
 export function modelContextWindow(model: string): number | undefined {
   return /^(opus|sonnet|haiku)(?:\[1m\])?$/.test(model) ||
@@ -191,12 +191,10 @@ export function accountModelInfo(
     description: _fallbackDescription,
     ...metadata
   } = result
-  const capacities = matching.map(
-    (a) => a.modelMetadata?.[id]?.contextWindow ?? modelContextWindow(id),
-  )
-  const contextWindow = capacities.every((n) => n !== undefined && Number.isSafeInteger(n) && n > 0)
-    ? Math.min(...(capacities as number[]))
-    : undefined
+  const observed = matching
+    .map((a) => a.modelMetadata?.[id]?.contextWindow)
+    .filter((n): n is number => n !== undefined && Number.isSafeInteger(n) && n > 0)
+  const contextWindow = observed.length ? Math.min(...observed) : modelContextWindow(id)
   return {
     ...metadata,
     ...(contextWindow === undefined ? {} : { context: { contextWindow } }),
