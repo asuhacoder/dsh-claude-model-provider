@@ -262,7 +262,7 @@ export class SubscriptionProvider {
     }
     const observation: AttemptObservation = { sdkRetries: 0 }
     const attemptStartedAt = this.now()
-    turn.observed = observation
+    attempt.observed = observation
     if (holder) {
       if (holder.state.actualModel !== undefined) observation.actualModel = holder.state.actualModel
       holder.state = observation
