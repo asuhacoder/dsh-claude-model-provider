@@ -9,7 +9,7 @@ import type {
   LoginView,
   ProfileRef,
 } from './login-view.js'
-import { ACCOUNT_ALIAS, preferredAccountLabel } from './accounts/account.js'
+import { firstAlias, preferredAccountLabel, stateAllows } from './accounts/account.js'
 import type { Account, AccountState } from './accounts/account.js'
 import { RouteBlocked } from './routing/types.js'
 
@@ -421,21 +421,7 @@ export function toLoginView(state: ExchangeState): LoginView {
 }
 
 export function accountAllowsLogin(state: AccountState): boolean {
-  switch (state) {
-    case 'READY':
-    case 'AUTH_REQUIRED':
-    case 'LOGIN_REQUIRED':
-    case 'SUSPENDED':
-    case 'DISABLED':
-      return true
-    case 'DRAINING':
-    case 'COOLDOWN':
-      return false
-    default: {
-      const _exhaustive: never = state
-      return _exhaustive
-    }
-  }
+  return stateAllows(state, 'relogin')
 }
 
 export function admitLogin(input: {
@@ -469,11 +455,9 @@ function assertAliasOnProfile(
 }
 
 function storedAlias(rows: readonly Account[]): Alias {
-  for (const row of rows) {
-    const alias = row.aliases.find((item) => ACCOUNT_ALIAS.test(item))
-    if (alias !== undefined) return alias as Alias
-  }
-  throw new RouteBlocked('ACCOUNT_NOT_FOUND')
+  const alias = firstAlias(rows.flatMap((row) => row.aliases))
+  if (alias === undefined) throw new RouteBlocked('ACCOUNT_NOT_FOUND')
+  return alias as Alias
 }
 
 function confirmedOff(rows: readonly Account[], requested: boolean): boolean {

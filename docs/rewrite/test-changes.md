@@ -35,3 +35,15 @@ Kept apart on purpose:
 
 - `addUsage` (`src/metrics/history.ts:33`) and `sumModelUsage` (`src/usage.ts:110`) are not merged. `addUsage` validates only the right-hand counters (safe non-negative integer, else `INVALID_USAGE_COUNTER`) and keeps absent fields absent. `sumModelUsage` normalizes every model entry, sums all five fields and validates the totals with the `CLAUDE_*` usage errors. Same arithmetic, different validation and errors.
 - The doctor probe keeps `settings: { disableAllHooks: true }` only, while the session query and the model-list probe use the full quiet settings. That difference is today's behavior and stays visible at the doctor call site.
+
+## Unit 4 (login, account UI and CLI)
+
+No existing assertion changed and no test was deleted.
+
+- tests/accounts.spec.ts: the capability table test gains the `relogin` column (login admission by state, moved from `accountAllowsLogin`'s switch into the table); added tests for `firstAlias`, `preferredAccountLabel`, `isAbsoluteProfile` and `dshHome`/`defaultStateDirectory` — the new shared helpers had no direct coverage.
+- tests/login-session.spec.ts: added `removes the staging profile and drops a pending verify when torn down mid-verify` — covers the controller's per-stage exchange record on teardown. It also passes against the controller at 17f4cd1, so it pins existing behavior.
+
+## Bugs found, not fixed
+
+- src/ui/controller.ts:458 and :529 (17f4cd1 :414-415 and :208): stopping or tearing down a login exchange kills its login CLI again after the CLI has already exited (verifying → ready/failed, and `dispose` of a verifying or settled exchange). node-pty swallows the error, but on POSIX the second `SIGKILL` goes to a pid that may have been reused. Kept so the rewrite changes no behavior; the `child` handle is carried into the verifying and settled stages only for this.
+- src/ui/controller.ts:586 (17f4cd1 :519): `#settle` checks that the exchange is still current only before `commit`. A `dispose` during the commit still registers the account afterwards, on a store the provider may already have closed. Inferred from the code; not reproduced.

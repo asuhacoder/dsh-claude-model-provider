@@ -1,8 +1,13 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   authRequired,
   disabled,
+  firstAlias,
+  isAbsoluteProfile,
   loginRequired,
+  preferredAccountLabel,
   restored,
   routable,
   stateAllows,
@@ -13,6 +18,7 @@ import {
 import { observeCapacity, observedContextWindow } from '../src/accounts/model-metadata.js'
 import { withObservedWindow, withServedModel } from '../src/accounts/quota.js'
 import { StateStore, updateAccount } from '../src/storage/store.js'
+import { defaultStateDirectory, dshHome } from '../src/storage/paths.js'
 
 const account = (patch: Partial<Account> = {}): Account => ({
   identity: 'id-a',
@@ -29,20 +35,21 @@ const account = (patch: Partial<Account> = {}): Account => ({
 })
 
 describe('account state capabilities', () => {
-  const table: [AccountState, boolean, boolean, boolean, boolean][] = [
-    ['READY', true, true, true, false],
-    ['DRAINING', true, true, true, false],
-    ['COOLDOWN', true, true, true, false],
-    ['AUTH_REQUIRED', false, true, false, false],
-    ['LOGIN_REQUIRED', false, true, false, true],
-    ['SUSPENDED', false, false, true, false],
-    ['DISABLED', false, false, false, true],
+  const table: [AccountState, boolean, boolean, boolean, boolean, boolean][] = [
+    ['READY', true, true, true, false, true],
+    ['DRAINING', true, true, true, false, false],
+    ['COOLDOWN', true, true, true, false, false],
+    ['AUTH_REQUIRED', false, true, false, false, true],
+    ['LOGIN_REQUIRED', false, true, false, true, true],
+    ['SUSPENDED', false, false, true, false, true],
+    ['DISABLED', false, false, false, true, true],
   ]
-  it.each(table)('%s', (state, route, catalog, refresh, replace) => {
+  it.each(table)('%s', (state, route, catalog, refresh, replace, relogin) => {
     expect(stateAllows(state, 'routable')).toBe(route)
     expect(stateAllows(state, 'inCatalog')).toBe(catalog)
     expect(stateAllows(state, 'refreshable')).toBe(refresh)
     expect(stateAllows(state, 'replaceable')).toBe(replace)
+    expect(stateAllows(state, 'relogin')).toBe(relogin)
   })
 
   it('never routes to a profile a login exchange holds', () => {
@@ -138,5 +145,39 @@ describe('quota windows and observed capacity', () => {
     expect(observedContextWindow([plain, seen], 'opus')).toBe(1_000_000)
     expect(observedContextWindow([seen, small], 'opus')).toBe(200_000)
     expect(observedContextWindow([plain], 'opus')).toBeUndefined()
+  })
+})
+
+describe('account labels', () => {
+  it('names an account by its first valid alias, else by its visible profile', () => {
+    expect(firstAlias(['bad alias', 'work', 'home'])).toBe('work')
+    expect(firstAlias(['bad alias'])).toBeUndefined()
+    expect(preferredAccountLabel(['bad alias', 'work'], '/p')).toBe('work')
+    expect(preferredAccountLabel(['bad alias'], '/p')).toBe('/p')
+    expect(preferredAccountLabel([], 'relative')).toBe('relative')
+  })
+
+  it('accepts POSIX and Windows absolute profiles only', () => {
+    expect(isAbsoluteProfile('/Users/a/.claude')).toBe(true)
+    expect(isAbsoluteProfile('C:\\Users\\a')).toBe(true)
+    expect(isAbsoluteProfile('d:/a')).toBe(true)
+    expect(isAbsoluteProfile('default')).toBe(false)
+    expect(isAbsoluteProfile('a/b')).toBe(false)
+  })
+})
+
+describe('DSH home', () => {
+  it('uses $DSH_HOME, else ~/.dsh, for the state directory', () => {
+    const saved = process.env.DSH_HOME
+    try {
+      process.env.DSH_HOME = '/tmp/dsh-home'
+      expect(dshHome()).toBe('/tmp/dsh-home')
+      expect(defaultStateDirectory()).toBe(join('/tmp/dsh-home', 'claude-sdk-local'))
+      delete process.env.DSH_HOME
+      expect(dshHome()).toBe(join(homedir(), '.dsh'))
+    } finally {
+      if (saved === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = saved
+    }
   })
 })

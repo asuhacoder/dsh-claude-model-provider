@@ -1,10 +1,9 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { homedir } from 'node:os'
 import { join, relative, sep, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseDocument } from 'yaml'
-import { defaultStateDirectory } from './storage/paths.js'
+import { defaultStateDirectory, dshHome } from './storage/paths.js'
 import { RouteBlocked } from './routing/types.js'
 
 const execute = promisify(execFile)
@@ -29,7 +28,7 @@ export async function resolveCliState(
   }
   const explicit = value('--state')
   if (explicit !== undefined) return explicit
-  const root = join(options.home ?? process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'profiles')
+  const root = join(options.home ?? dshHome(), 'profiles')
   const profileFor = (path: string) => {
     const relativePath = relative(root, path)
     // Windows returns an absolute path when the drives differ.

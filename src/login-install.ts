@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Account } from './accounts/account.js'
 import { RouteBlocked } from './routing/types.js'
-import { StateStore } from './storage/store.js'
+import { StateStore, updateAccount } from './storage/store.js'
 
 const execute = promisify(execFile)
 const CREDENTIAL_FILE = '.credentials.json'
@@ -157,8 +157,8 @@ export function mirrorProfileReady(
     let mirrored = false
     for (const row of store.list('accounts')) {
       if (row.profileRef !== account.profileRef) continue
-      store.set('accounts', row.identity, {
-        ...row,
+      updateAccount(store, row.identity, (current) => ({
+        ...current,
         state: 'READY',
         verifiedAt: account.verifiedAt,
         models: account.models,
@@ -166,7 +166,7 @@ export function mirrorProfileReady(
         ...(account.extraUsageOffConfirmedAt
           ? { extraUsageOffConfirmedAt: account.extraUsageOffConfirmedAt }
           : {}),
-      })
+      }))
       mirrored = true
     }
     return mirrored ? 'mirrored' : 'absent'
