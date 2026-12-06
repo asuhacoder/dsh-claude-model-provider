@@ -179,6 +179,29 @@ describe('request isolation and controlled migration', () => {
       await p.dispose()
     }
   })
+  it('stores the code the user saw when no account is left after a quota migration', async () => {
+    const p = provider({
+      createManager: (_a, _c, observe) => ({
+        dispose: async () => {},
+        async *stream() {
+          observe(quota)
+          throw new Error('transport wrapper')
+        },
+      }),
+    })
+    try {
+      expect((await collect(p)).at(-1)).toMatchObject({
+        reason: { kind: 'error', failure: { code: 'POOL_UNAVAILABLE' } },
+      })
+      const h = new UsageHistory(p.store)
+      expect(h.recent().map((x) => [x.outcome, x.failure?.code])).toEqual([
+        ['error', 'POOL_UNAVAILABLE'],
+      ])
+      expect(h.summary().failed).toBe(1)
+    } finally {
+      await p.dispose()
+    }
+  })
   it('names a typed routing failure in the migrated attempt evidence', async () => {
     let first = true
     const p = provider({

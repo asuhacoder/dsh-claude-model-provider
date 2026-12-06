@@ -71,6 +71,11 @@ export class UsageHistory {
       }
     })
   }
+  /** How the request ended, for a row written before it ended; the totals already count the row. */
+  amend(id: string, end: Pick<UsageRecord, 'outcome' | 'failure'>): void {
+    const entry = this.store.get('usage', id)
+    if (entry) this.store.set('usage', id, { ...entry, ...end })
+  }
   recent(): UsageRecord[] {
     return this.store.list('usage').sort((a, b) => a.startedAt - b.startedAt)
   }
