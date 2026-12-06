@@ -202,6 +202,35 @@ describe('request isolation and controlled migration', () => {
       await p.dispose()
     }
   })
+  it('keeps the previous attempt SDK trail out of an attempt that fails before generating', async () => {
+    const p = provider({
+      createManager: (a, _c, observe) => ({
+        dispose: async () => {},
+        async *stream() {
+          observe(quota)
+          const other = a.identity === 'A' ? 'B' : 'A'
+          const { extraUsageOffConfirmedAt: _, ...unconfirmed } = p.store.get('accounts', other)!
+          p.store.set('accounts', other, unconfirmed)
+          throw new Error('transport wrapper')
+        },
+      }),
+    })
+    new StickyRouter(p.store).register(acct('B'))
+    try {
+      expect((await collect(p)).at(-1)).toMatchObject({
+        reason: { kind: 'error', failure: { code: 'EXTRA_USAGE_OFF_UNCONFIRMED' } },
+      })
+      const rows = new UsageHistory(p.store).recent()
+      expect(rows.map((x) => [x.failure?.code, x.failure?.sdk.events])).toEqual([
+        ['SUBSCRIPTION_PROVIDER_FAILED', 1],
+        ['EXTRA_USAGE_OFF_UNCONFIRMED', 0],
+      ])
+      expect(new Set(rows.map((x) => x.identity)).size).toBe(2)
+      expect(rows[1]!.failure!.sdk).toEqual({ events: 0 })
+    } finally {
+      await p.dispose()
+    }
+  })
   it('names a typed routing failure in the migrated attempt evidence', async () => {
     let first = true
     const p = provider({
