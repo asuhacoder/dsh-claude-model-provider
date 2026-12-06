@@ -4,7 +4,7 @@ import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sd
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import { SENSITIVE_ENV_PATTERN } from '@deepseek-ai/dsh-subprocess'
-import type { ExecutablePolicy, ResolvedConfig } from './index.js'
+import type { ExecutablePolicy, ResolvedConfig } from './config.js'
 import { CLAUDE_ERROR_CODES, claudeError, transportError } from './errors.js'
 import type { ProcessExit } from './failure-evidence.js'
 

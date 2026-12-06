@@ -10,7 +10,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
-import type { ResolvedConfig } from './index.js'
+import type { ResolvedConfig } from './config.js'
 import { AsyncQueue } from './async-queue.js'
 import { type AttachmentReader, ClaudeContentEncoder } from './content.js'
 import { ClaudeDiagnostics } from './diagnostics.js'
