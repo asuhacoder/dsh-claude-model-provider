@@ -47,3 +47,8 @@ No existing assertion changed and no test was deleted.
 
 - src/ui/controller.ts:458 and :529 (17f4cd1 :414-415 and :208): stopping or tearing down a login exchange kills its login CLI again after the CLI has already exited (verifying → ready/failed, and `dispose` of a verifying or settled exchange). node-pty swallows the error, but on POSIX the second `SIGKILL` goes to a pid that may have been reused. Kept so the rewrite changes no behavior; the `child` handle is carried into the verifying and settled stages only for this.
 - src/ui/controller.ts:586 (17f4cd1 :519): `#settle` checks that the exchange is still current only before `commit`. A `dispose` during the commit still registers the account afterwards, on a store the provider may already have closed. Inferred from the code; not reproduced.
+
+## Integration
+
+- tests/architecture.spec.ts (new): enforces the dependency rules in design.md. It caught `bridge.ts` importing `routing/control.ts`, which pulled the state store into transport; `KeyedQueue`, `abortable`, `CapacitySignal` and the unref timers moved to the leaf `src/concurrency.ts`.
+- tests/timers.spec.ts, tests/provider-control.spec.ts: import paths only, for the move above.

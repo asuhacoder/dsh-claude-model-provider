@@ -10,7 +10,7 @@ import { authRequired, stateAllows, suspended, type Account } from '../accounts/
 import { profileLoginHeld } from '../accounts/login-hold.js'
 import { ModelListRefresher } from '../accounts/model-lists.js'
 import { RouteBlocked, type Binding } from '../routing/types.js'
-import { CapacitySignal, KeyedQueue } from '../routing/control.js'
+import { CapacitySignal, KeyedQueue } from '../concurrency.js'
 import { assertAccount, readOfficialCatalog } from '../auth/official.js'
 import { addUsage } from '../metrics/history.js'
 import type { FailureEvidence } from '../failure-evidence.js'

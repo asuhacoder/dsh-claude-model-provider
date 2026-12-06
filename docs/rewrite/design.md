@@ -112,25 +112,33 @@ The failure taxonomy is one table that maps each assistant error string to both 
 src/
   index.ts                 plugin wiring (apply, ClaudeCodeAdapter) and public re-exports
   config.ts                Config schema, ResolvedConfig, resolveConfig, config constants (leaf)
-  errors.ts                ClaudePluginError, CLAUDE_* codes, failureCode, publicFailureMessage
+  concurrency.ts           KeyedQueue, abortable, CapacitySignal, unref timers (leaf)
+  errors.ts                ClaudePluginError, CLAUDE_* codes, publicFailureMessage
   accounts/
     account.ts             Account types, state capability table, transitions, labels, aliases
     quota.ts               quota windows, blocking and probe rules
-    model-metadata.ts      metadata merge, observed capacity
+    model-metadata.ts      metadata merge, observed capacity, advertised context window
     login-hold.ts          profile login hold
     model-lists.ts         background model-list refresh (was model-refresh.ts)
   routing/
     types.ts               Binding, Reservation, RouteRequest, RouteBlocked
     router.ts              choose, StickyRouter
-    control.ts             KeyedQueue, abortable, CapacitySignal, ProviderCircuit
+    control.ts             ProviderCircuit
     forecast.ts            shadow forecast (unchanged)
   sessions/
-    provider.ts            SubscriptionProvider: request lifecycle and attempts
+    provider.ts            SubscriptionProvider: request lifecycle
+    turn.ts                turn and attempt records, usage recording, evidence, binding commit
     recovery.ts            routing recovery chain
     observe.ts             SDK event classification and application
-    request.ts             prepareDshRequest, session key
+    login-check.ts         per-account login check and 60 s recheck
+    bridges.ts             per-session SDK bridge holders
+    failure.ts             failureCode, terminal error finish
+    request.ts             prepareDshRequest, session key, deadline
     ledger.ts              persisted tool-call ledger
-  claude/sdk-failure.ts    the single assistant-error taxonomy
+  claude/
+    sdk-failure.ts         the single assistant-error taxonomy
+    sdk-options.ts         the shared locked-down SDK base options
+    env.ts                 environment allowlists and the profile rule
   auth/official.ts         official login status, model catalog, account verify
   storage/                 StateStore with typed collections, paths
   (transport, unchanged paths) bridge.ts process.ts input.ts output.ts content.ts replay.ts
@@ -143,10 +151,12 @@ src/
 
 ### Dependency rules
 
+`tests/architecture.spec.ts` enforces these rules on every run.
+
 1. Nothing imports `index.ts` except tests. Shared types live in `config.ts`.
 2. `accounts/` depends only on `storage/`, `routing/types.ts` and leaf modules. It never imports login, UI, sessions or transport.
 3. `routing/` depends on `accounts/` and `storage/`, never on login or sessions.
-4. `sessions/` composes `accounts/`, `routing/`, `auth/` and transport.
+4. `sessions/` composes `accounts/`, `routing/`, `auth/` and transport. Transport never imports `accounts/`, the router, `routing/control.ts` or `sessions/`.
 5. Surfaces (`ui/`, `client/`, CLIs, `index.ts`) depend downward only.
 
 ## Delivery

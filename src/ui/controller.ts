@@ -23,7 +23,7 @@ import { failureCode, parseLoginPayload, parseProfileRef } from '../login-view.j
 import type { Alias, FailureCode, LoginIntent, LoginView, ProfileRef } from '../login-view.js'
 import { UsageHistory } from '../metrics/history.js'
 import { listedModelId } from '../models.js'
-import { KeyedQueue } from '../routing/control.js'
+import { KeyedQueue } from '../concurrency.js'
 import { StickyRouter } from '../routing/router.js'
 import { RouteBlocked, type Binding } from '../routing/types.js'
 import { StateStore, updateAccount } from '../storage/store.js'

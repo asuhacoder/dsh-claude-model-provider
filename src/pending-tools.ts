@@ -4,7 +4,7 @@ import type { ToolCallId as CallId, ToolCallBlock } from '@deepseek-ai/dsh-llm'
 import { ClaudeContentEncoder } from './content.js'
 import { ClaudePluginError, toolProtocolError, toolTimeout } from './errors.js'
 import { noteFailureDetail } from './failure-evidence.js'
-import { unrefTimeout } from './timers.js'
+import { unrefTimeout } from './concurrency.js'
 import { canonicalToolJson, matchesEmittedToolArguments } from './json.js'
 
 export { canonicalToolJson } from './json.js'

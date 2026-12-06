@@ -13,7 +13,8 @@ import { transportError } from '../src/errors.js'
 import { assertAccount, billingConflicts } from '../src/auth/official.js'
 import { StateStore } from '../src/storage/store.js'
 import { UsageHistory, addUsage } from '../src/metrics/history.js'
-import { ProviderCircuit, KeyedQueue, CapacitySignal, abortable } from '../src/routing/control.js'
+import { ProviderCircuit } from '../src/routing/control.js'
+import { KeyedQueue, CapacitySignal, abortable } from '../src/concurrency.js'
 const acct = (id: string): Account => ({
   identity: id,
   aliases: [id],

@@ -1,6 +1,6 @@
 import type { Account } from '../accounts/account.js'
 import { profileLoginHeld } from '../accounts/login-hold.js'
-import { KeyedQueue, abortable } from '../routing/control.js'
+import { KeyedQueue, abortable } from '../concurrency.js'
 import type { StateStore } from '../storage/store.js'
 
 // Stored on the account so separate headless processes share one recheck per interval.

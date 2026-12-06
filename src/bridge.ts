@@ -32,13 +32,12 @@ import {
 } from './input.js'
 import { ClaudeOutputTranslator } from './output.js'
 import { ClaudeProcessFactory, resolveClaudeExecutable, sdkEnvironment } from './process.js'
-import { KeyedQueue } from './routing/control.js'
 import { RouteBlocked } from './routing/types.js'
 import { createReplayEnvelope } from './replay.js'
 import { resolveClaudeEffort } from './models.js'
 import { resolveSessionMaxTurns } from './session-generations.js'
 import { DshToolServer } from './tool-server.js'
-import { unrefTimeout } from './timers.js'
+import { KeyedQueue, unrefTimeout } from './concurrency.js'
 import { UsageTracker, type UsageSnapshot, type UsageTelemetryDelta } from './usage.js'
 
 export interface ClaudeQuery extends AsyncIterable<SDKMessage> {

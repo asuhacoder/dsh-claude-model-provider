@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { unrefDelay, unrefTimeout } from '../src/timers.js'
+import { unrefDelay, unrefTimeout } from '../src/concurrency.js'
 
 describe('background timers', () => {
   it('fires once without holding the event loop and stays cancellable', () => {

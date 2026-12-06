@@ -19,7 +19,7 @@ import { AsyncQueue } from './async-queue.js'
 import { filterClaudeEnvironment, sdkEnvironment } from './claude/env.js'
 import { dshToolOptions, isolatedQueryOptions } from './claude/sdk-options.js'
 import { DSH_MCP_SERVER_NAME, DSH_MCP_TOOL_PREFIX, DshToolServer } from './tool-server.js'
-import { unrefDelay, unrefTimeout } from './timers.js'
+import { unrefDelay, unrefTimeout } from './concurrency.js'
 
 export const MAX_DOCTOR_OUTPUT_BYTES = 64 * 1_024
 export const DOCTOR_REPLY = 'DSH_CLAUDE_DOCTOR_OK'
