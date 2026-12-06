@@ -132,7 +132,7 @@ describe('interruption regressions', () => {
     })
     expect(JSON.stringify(chunks)).not.toMatch(/secret-token|user-prompt|tool-arguments/)
   })
-  it('advertises a conservative capacity, using the smallest verified account capacity', () => {
+  it('advertises the smallest observed account capacity, ignoring accounts not yet observed', () => {
     const a: Account = {
       identity: 'a',
       aliases: [],
@@ -150,8 +150,23 @@ describe('interruption regressions', () => {
     expect(
       accountModelInfo([extended], 'claude-sdk-local', 'opus', 'opus').context?.contextWindow,
     ).toBe(1000000)
+    const unobserved = { ...a, identity: 'b' }
+    for (const accounts of [
+      [unobserved, extended],
+      [extended, unobserved],
+    ]) {
+      expect(
+        accountModelInfo(accounts, 'claude-sdk-local', 'opus', 'opus').context?.contextWindow,
+      ).toBe(1000000)
+    }
+    const observedSmall = {
+      ...a,
+      identity: 'c',
+      modelMetadata: { opus: { contextWindow: 200000 } },
+    }
     expect(
-      accountModelInfo([a, extended], 'claude-sdk-local', 'opus', 'opus').context?.contextWindow,
+      accountModelInfo([extended, unobserved, observedSmall], 'claude-sdk-local', 'opus', 'opus')
+        .context?.contextWindow,
     ).toBe(200000)
   })
   it('resolves CLI state from the composed profile and refuses ambiguous failure', async () => {
