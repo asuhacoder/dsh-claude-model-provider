@@ -1,6 +1,6 @@
 import { IMAGE_OFFLOAD_REQUIRED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import { formatLoginRequiredMessage } from './login-view.js'
-import { visibleAccountLabel } from './routing/types.js'
+import { visibleAccountLabel } from './accounts/account.js'
 
 export const CLAUDE_ERROR_CODES = {
   aborted: 'CLAUDE_ABORTED',

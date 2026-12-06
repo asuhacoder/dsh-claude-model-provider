@@ -21,7 +21,7 @@ import {
   mirrorProfileReady,
   siblingStateDirectory,
 } from '../src/login-install.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 import { StateStore } from '../src/storage/store.js'
 
 type Reply = Error | string

@@ -5,7 +5,8 @@ import { isAbsolute } from 'node:path'
 import { query, type ModelInfo } from '@anthropic-ai/claude-agent-sdk'
 import { AsyncQueue } from '../async-queue.js'
 import { noteFailureDetail } from '../failure-evidence.js'
-import { type Account, RouteBlocked, subscriptionLoginRequired } from '../routing/types.js'
+import { type Account, subscriptionLoginRequired } from '../accounts/account.js'
+import { RouteBlocked } from '../routing/types.js'
 import { StateStore } from '../storage/store.js'
 const execute = promisify(execFile)
 const BILLING =

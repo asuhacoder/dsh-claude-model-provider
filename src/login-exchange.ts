@@ -9,8 +9,9 @@ import type {
   LoginView,
   ProfileRef,
 } from './login-view.js'
-import { ACCOUNT_ALIAS, preferredAccountLabel, RouteBlocked } from './routing/types.js'
-import type { Account, AccountState } from './routing/types.js'
+import { ACCOUNT_ALIAS, preferredAccountLabel } from './accounts/account.js'
+import type { Account, AccountState } from './accounts/account.js'
+import { RouteBlocked } from './routing/types.js'
 
 export const LOGIN_CHILD_TIMEOUT_MS = 180_000
 export const LOGIN_CODE_TIMEOUT_MS = 15 * 60 * 1_000
@@ -528,32 +529,6 @@ export function resolveLoginTarget(
       return _exhaustive
     }
   }
-}
-
-const gates = new WeakMap<object, ProfileLoginGate>()
-
-export class ProfileLoginGate {
-  readonly #held = new Set<string>()
-
-  holds(profileRef: string): boolean {
-    return this.#held.has(profileRef)
-  }
-
-  hold(profileRef: string): void {
-    this.#held.add(profileRef)
-  }
-
-  release(profileRef: string): void {
-    this.#held.delete(profileRef)
-  }
-}
-
-export function profileLoginHeld(store: object, profileRef: string): boolean {
-  return gates.get(store)?.holds(profileRef) ?? false
-}
-
-export function bindLoginGate(store: object, gate: ProfileLoginGate): void {
-  gates.set(store, gate)
 }
 
 const CSI = /\u001b\[[0-?]*[ -/]*[@-~]/g

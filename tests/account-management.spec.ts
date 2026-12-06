@@ -7,7 +7,8 @@ import { AccountController } from '../src/ui/controller.js'
 import { accountRoute, registerAccountUi, actions, type ProviderRoute } from '../src/ui/rpc.js'
 import { runProviderCli } from '../src/provider-cli.js'
 import { accountModelCatalog, accountModelInfo } from '../src/models.js'
-import { type Account, RouteBlocked, subscriptionLoginRequired } from '../src/routing/types.js'
+import { type Account, subscriptionLoginRequired } from '../src/accounts/account.js'
+import { RouteBlocked } from '../src/routing/types.js'
 const account = (alias = 'one'): Account => ({
   identity: 'A',
   aliases: [alias],

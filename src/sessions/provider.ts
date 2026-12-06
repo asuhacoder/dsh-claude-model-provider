@@ -8,13 +8,23 @@ import { BridgeManager, defaultQueryFactory, type ClaudeQueryFactory } from '../
 import { ClaudeDiagnostics, type DiagnosticLogger } from '../diagnostics.js'
 import type { ResolvedConfig } from '../config.js'
 import type { AttachmentReader } from '../content.js'
-import { StateStore } from '../storage/store.js'
-import { profileLoginHeld } from '../login-exchange.js'
-import { StickyRouter, blockedUntil, serves, type RouteRequest } from '../routing/router.js'
-import { RouteBlocked, type Account, type Binding, type Reservation } from '../routing/types.js'
+import { StateStore, updateAccount } from '../storage/store.js'
+import {
+  authRequired,
+  restored,
+  routable,
+  stateAllows,
+  suspended,
+  type Account,
+} from '../accounts/account.js'
+import { profileLoginHeld } from '../accounts/login-hold.js'
+import { ModelListRefresher } from '../accounts/model-lists.js'
+import { observeCapacity } from '../accounts/model-metadata.js'
+import { blockedUntil } from '../accounts/quota.js'
+import { StickyRouter, serves, type RouteRequest } from '../routing/router.js'
+import { RouteBlocked, type Binding } from '../routing/types.js'
 import { ToolLedger } from './ledger.js'
 import { assertAccount, readOfficialCatalog } from '../auth/official.js'
-import { ModelListRefresher } from '../model-refresh.js'
 import { canonicalToolJson } from '../json.js'
 import { messageFingerprint } from '../replay.js'
 import { CapacitySignal, KeyedQueue, ProviderCircuit, abortable } from '../routing/control.js'
@@ -92,35 +102,26 @@ export function observeSdk(
   router.fence(binding.key, binding.generation)
   if (event.type === 'system' && event.subtype === 'init') state.actualModel = event.model
   if (event.type === 'result') {
-    const account = store.get<Account>('accounts', binding.identity)!
-    const metadata = account.modelMetadata?.[binding.model]
-    const entry = Object.entries(event.modelUsage ?? {}).find(
-      ([id]) => id === binding.model || id === metadata?.resolvedModel || id === state.actualModel,
+    const resolvedModel = store.get('accounts', binding.identity)!.modelMetadata?.[binding.model]
+      ?.resolvedModel
+    const usage = Object.entries(event.modelUsage ?? {}).find(
+      ([id]) => id === binding.model || id === resolvedModel || id === state.actualModel,
     )?.[1]
-    if (entry && Number.isSafeInteger(entry.contextWindow) && entry.contextWindow > 0) {
-      account.modelMetadata ??= {}
-      account.modelMetadata[binding.model] = {
-        ...metadata,
-        contextWindow: entry.contextWindow,
-        ...(Number.isSafeInteger(entry.maxOutputTokens) && entry.maxOutputTokens > 0
-          ? { maxOutputTokens: entry.maxOutputTokens }
-          : {}),
-      }
-      store.set('accounts', account.identity, account)
-    }
+    updateAccount(store, binding.identity, (account) =>
+      observeCapacity(account, binding.model, usage),
+    )
   }
   if (event.type === 'rate_limit_event') {
-    const info = event.rate_limit_info,
-      account = store.get<Account>('accounts', binding.identity)!
+    const info = event.rate_limit_info
     if (
       info.isUsingOverage ||
       info.overageInUse ||
       info.errorCode === 'credits_required' ||
       info.rateLimitType === 'overage'
     ) {
-      delete account.extraUsageOffConfirmedAt
-      account.state = 'AUTH_REQUIRED'
-      store.set('accounts', account.identity, account)
+      updateAccount(store, binding.identity, (account) =>
+        authRequired(account, { revokeExtraUsage: true }),
+      )
       state.failure = 'billing'
       throw new RouteBlocked('EXTRA_USAGE_DETECTED')
     }
@@ -209,10 +210,10 @@ export class SubscriptionProvider {
     return (this.#store ??= new StateStore(this.config.stateDirectory || defaultStateDirectory()))
   }
   defaultModel(): string {
-    return this.store.get<string>('preferences', 'default-model') ?? this.config.defaultModel
+    return this.store.get('preferences', 'default-model') ?? this.config.defaultModel
   }
   accounts(): Account[] {
-    return this.store.list<Account>('accounts')
+    return this.store.list('accounts')
   }
   #closeIfIdle(): void {
     if (this.#closed && this.#controllers.size === 0 && this.#authPending === 0) {
@@ -235,10 +236,10 @@ export class SubscriptionProvider {
     if (!released.ok) throw released.error
   }
   retireIdle(profileRef: string): void {
-    const reservations = this.store.list<Reservation>('reservations')
+    const reservations = this.store.list('reservations')
     for (const session of [...this.#managers.keys()]) {
-      const binding = this.store.get<Binding>('bindings', session)
-      const account = binding ? this.store.get<Account>('accounts', binding.identity) : undefined
+      const binding = this.store.get('bindings', session)
+      const account = binding ? this.store.get('accounts', binding.identity) : undefined
       if (!binding || !account || account.profileRef !== profileRef) continue
       if (reservations.some((reservation) => reservation.session === session)) continue
       binding.generation += 1
@@ -266,7 +267,7 @@ export class SubscriptionProvider {
   async #recheckLogin(identity: string, signal: AbortSignal): Promise<boolean> {
     try {
       const store = this.store,
-        account = store.get<Account>('accounts', identity),
+        account = store.get('accounts', identity),
         now = this.now()
       if (!account?.extraUsageOffConfirmedAt || profileLoginHeld(store, account.profileRef))
         return false
@@ -292,7 +293,7 @@ export class SubscriptionProvider {
     let listsReread = false
     while (true) {
       req.now = this.now()
-      const bound = router.store.get<Binding>('bindings', req.session)
+      const bound = router.store.get('bindings', req.session)
       this.#pending.set(req.requestId, {
         phase: 'waiting-for-capacity',
         ...(bound ? { identity: bound.identity } : {}),
@@ -301,7 +302,7 @@ export class SubscriptionProvider {
         return router.route(req)
       } catch (routed) {
         if (!(routed instanceof RouteBlocked)) throw routed
-        const pin = bound ? router.store.get<Account>('accounts', bound.identity) : undefined
+        const pin = bound ? router.store.get('accounts', bound.identity) : undefined
         const pinned = (
           routed.code === 'BOUND_ACCOUNT_UNAVAILABLE' && pin
             ? [pin]
@@ -309,18 +310,15 @@ export class SubscriptionProvider {
               ? this.accounts().filter((a) => serves(a, req.model, req.effort))
               : []
         ).filter((a): a is Account => a?.state === 'AUTH_REQUIRED')
-        let restored = false
+        let recovered = false
         for (const account of pinned) {
           if (!(await this.#recheckLogin(account.identity, signal))) continue
-          restored = true
-          router.store.transaction(() => {
-            const latest = router.store.get<Account>('accounts', account.identity)
-            if (latest?.state !== 'AUTH_REQUIRED') return
-            latest.state = 'READY'
-            router.store.set('accounts', latest.identity, latest)
-          })
+          recovered = true
+          updateAccount(router.store, account.identity, (latest) =>
+            restored(latest, 'AUTH_REQUIRED'),
+          )
         }
-        if (restored) continue
+        if (recovered) continue
         let error = routed
         // A login exchange in progress holds the session on its account.
         const reason =
@@ -359,8 +357,7 @@ export class SubscriptionProvider {
           (error.code === 'POOL_UNAVAILABLE' &&
             this.accounts().some(
               (a) =>
-                ['READY', 'DRAINING', 'COOLDOWN'].includes(a.state) &&
-                !profileLoginHeld(this.store, a.profileRef) &&
+                routable(a, (profileRef) => profileLoginHeld(this.store, profileRef)) &&
                 serves(a, req.model, req.effort) &&
                 blockedUntil(a, req.model, req.now) === undefined,
             ))
@@ -459,7 +456,7 @@ export class SubscriptionProvider {
         attempts: 1,
         usage,
         quotaEpochs: Object.fromEntries(
-          (store.get<Account>('accounts', binding.identity)?.windows ?? []).map((w) => [
+          (store.get('accounts', binding.identity)?.windows ?? []).map((w) => [
             w.key,
             w.epoch,
           ]),
@@ -479,7 +476,7 @@ export class SubscriptionProvider {
           ledger.unresolved(key).some((e) => e.callId === String(m.toolCallId))
         )
           ledger.settle(key, String(m.toolCallId), m.isError ?? false)
-      const previous = store.get<Binding>('bindings', key)
+      const previous = store.get('bindings', key)
       if (previous) {
         previous.pendingTools = ledger.unresolved(key).map((e) => e.callId)
         store.set('bindings', key, previous)
@@ -522,7 +519,7 @@ export class SubscriptionProvider {
         if (visited.has(binding.identity)) throw new RouteBlocked('ATTEMPT_BUDGET_EXHAUSTED')
         visited.add(binding.identity)
         circuit.enter(requestId, this.now())
-        const account = store.get<Account>('accounts', binding.identity)!
+        const account = store.get('accounts', binding.identity)!
         this.#pending.set(requestId, {
           phase: 'checking-official-login',
           identity: account.identity,
@@ -548,11 +545,11 @@ export class SubscriptionProvider {
           }
           continue
         }
-        const current = store.get<Account>('accounts', account.identity)
+        const current = store.get('accounts', account.identity)
         if (!current?.extraUsageOffConfirmedAt)
           throw new RouteBlocked('EXTRA_USAGE_OFF_UNCONFIRMED')
         if (
-          !['READY', 'DRAINING', 'COOLDOWN'].includes(current.state) ||
+          !stateAllows(current.state, 'routable') ||
           current.profileRef !== account.profileRef
         )
           throw new RouteBlocked('ACCOUNT_STATE_CHANGED')
@@ -651,12 +648,12 @@ export class SubscriptionProvider {
             state.failure === 'suspended' ||
             state.failure === 'billing'
           ) {
-            const latest = store.get<Account>('accounts', account.identity)
-            if (latest) {
-              latest.state = state.failure === 'suspended' ? 'SUSPENDED' : 'AUTH_REQUIRED'
-              if (state.failure === 'billing') delete latest.extraUsageOffConfirmedAt
-              store.set('accounts', latest.identity, latest)
-            }
+            const failure = state.failure
+            updateAccount(store, account.identity, (latest) =>
+              failure === 'suspended'
+                ? suspended(latest)
+                : authRequired(latest, { revokeExtraUsage: failure === 'billing' }),
+            )
           }
           if (
             state.failure === 'server' ||
@@ -723,7 +720,7 @@ export class SubscriptionProvider {
       if (signal.aborted) {
         outcome = timeout.signal.aborted ? 'error' : 'aborted'
         if (unlock) {
-          const old = store.get<Binding>('bindings', key)
+          const old = store.get('bindings', key)
           if (old) {
             old.generation++
             old.reason = 'cancelled'
@@ -742,8 +739,8 @@ export class SubscriptionProvider {
               : 'SUBSCRIPTION_PROVIDER_FAILED'
       const failure = collectEvidence(code, error)
       evidence = failure
-      const pinned = store.get<Binding>('bindings', key)
-      const pinnedAccount = pinned ? store.get<Account>('accounts', pinned.identity) : undefined
+      const pinned = store.get('bindings', key)
+      const pinnedAccount = pinned ? store.get('accounts', pinned.identity) : undefined
       const observedLogin =
         error instanceof RouteBlocked &&
         error.code === 'SUBSCRIPTION_LOGIN_REQUIRED' &&

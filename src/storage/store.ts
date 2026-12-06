@@ -11,6 +11,11 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import type { Account } from '../accounts/account.js'
+import type { UsageRecord, UsageTotals } from '../metrics/history.js'
+import type { shadowForecast } from '../routing/forecast.js'
+import type { Binding, Reservation } from '../routing/types.js'
+import type { ToolEntry } from '../sessions/ledger.js'
 
 export const STATE_SCHEMA_VERSION = 2
 export const SETTLED_LEDGER_LIMIT = 1024
@@ -41,6 +46,19 @@ function indexKeys(
       return [null, null, null]
   }
 }
+
+/** The value type each collection holds. `meta` is keyed per row, so it stays untyped. */
+export interface StateCollections {
+  accounts: Account
+  bindings: Binding
+  reservations: Reservation
+  ledger: ToolEntry
+  usage: UsageRecord
+  metrics: UsageTotals
+  preferences: string
+  shadow: ReturnType<typeof shadowForecast>
+}
+export type Collection = keyof StateCollections
 
 const openWriters = new Set<StateStore>()
 process.on('exit', () => {
@@ -133,12 +151,16 @@ export class StateStore {
       throw error
     }
   }
+  get<C extends Collection>(collection: C, key: string): StateCollections[C] | undefined
+  get<T>(collection: string, key: string): T | undefined
   get<T>(collection: string, key: string): T | undefined {
     const row = this.db
       .prepare('SELECT value FROM state WHERE collection=? AND key=?')
       .get(collection, key)
     return row ? (JSON.parse(String(row.value)) as T) : undefined
   }
+  list<C extends Collection>(collection: C): StateCollections[C][]
+  list<T>(collection: string): T[]
   list<T>(collection: string): T[] {
     return this.db
       .prepare('SELECT value FROM state WHERE collection=? ORDER BY key')
@@ -269,6 +291,21 @@ export class StateStore {
     this.db.close()
     if (this.lock && readLock(this.lock)?.owner === this.owner) rmSync(this.lock, { force: true })
   }
+}
+
+/** The one read-modify-write path for an account row; `change` returns the account itself to skip the write. */
+export function updateAccount(
+  store: StateStore,
+  identity: string,
+  change: (account: Account) => Account,
+): Account | undefined {
+  return store.transaction(() => {
+    const account = store.get('accounts', identity)
+    if (account === undefined) return undefined
+    const next = change(account)
+    if (next !== account) store.set('accounts', identity, next)
+    return next
+  })
 }
 
 function hasCode(error: unknown, code: string): boolean {

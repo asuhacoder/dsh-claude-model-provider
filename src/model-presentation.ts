@@ -1,4 +1,4 @@
-import type { Account, ModelPresentation } from './routing/types.js'
+import { stateAllows, type Account, type ModelPresentation } from './accounts/account.js'
 
 /** Keep provider request IDs separate from names shown to people. */
 export function modelPresentation(id: string, metadata?: ModelPresentation) {
@@ -28,7 +28,7 @@ type CatalogAccount = Pick<Account, 'state' | 'models' | 'modelMetadata' | 'veri
 /** Preserve the official ordering; prefer metadata from the most recently verified account. */
 export function listedAccountModels(accounts: readonly CatalogAccount[]) {
   const active = accounts
-    .filter((a) => a.state !== 'DISABLED' && a.state !== 'SUSPENDED')
+    .filter((a) => stateAllows(a.state, 'inCatalog'))
     .sort((a, b) => b.verifiedAt - a.verifiedAt)
   const ids = [...new Set(active.flatMap((a) => Object.keys(a.models)))].filter(
     (id) => id !== 'default',

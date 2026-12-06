@@ -8,7 +8,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { SubscriptionProvider, type ProviderDependencies } from '../src/sessions/provider.js'
 import { resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
-import { subscriptionLoginRequired, type Account } from '../src/routing/types.js'
+import { subscriptionLoginRequired, type Account } from '../src/accounts/account.js'
 
 const RECHECK_INTERVAL_MS = 60_000
 const acct = (id: string): Account => ({

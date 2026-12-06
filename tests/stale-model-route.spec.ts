@@ -3,8 +3,8 @@ import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
 import type { OfficialCatalog } from '../src/auth/official.js'
 import { resolveConfig } from '../src/index.js'
-import { MODEL_LIST_TTL_MS } from '../src/model-refresh.js'
-import type { Account, QuotaWindow } from '../src/routing/types.js'
+import { MODEL_LIST_TTL_MS } from '../src/accounts/model-lists.js'
+import type { Account, QuotaWindow } from '../src/accounts/account.js'
 import { SubscriptionProvider } from '../src/sessions/provider.js'
 
 const NOW = 10 * MODEL_LIST_TTL_MS

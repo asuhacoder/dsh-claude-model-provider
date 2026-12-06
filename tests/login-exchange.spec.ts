@@ -4,15 +4,13 @@ import { claudeLoginResult } from '../src/login-command.js'
 import {
   admitLogin,
   accountAllowsLogin,
-  bindLoginGate,
   extractAuthorizeUrl,
   LOGIN_CHILD_TIMEOUT_MS,
-  profileLoginHeld,
-  ProfileLoginGate,
   resolveLoginTarget,
   stepLogin,
   toLoginView,
 } from '../src/login-exchange.js'
+import { bindLoginGate, profileLoginHeld, ProfileLoginGate } from '../src/accounts/login-hold.js'
 import type { ExchangeState, LoginEffect, LoginEvent } from '../src/login-exchange.js'
 import {
   failureCode,
@@ -24,7 +22,7 @@ import {
   parseLoginRequiredMessage,
   parseProfileRef,
 } from '../src/login-view.js'
-import type { Account, AccountState } from '../src/routing/types.js'
+import type { Account, AccountState } from '../src/accounts/account.js'
 import { RouteBlocked } from '../src/routing/types.js'
 
 const SAMPLE_CODE = 'test-code-value'

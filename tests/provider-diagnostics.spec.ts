@@ -4,7 +4,7 @@ import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SubscriptionProvider } from '../src/sessions/provider.js'
 import { resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 
 const fake = vi.hoisted(() => ({
   authenticate: vi.fn(),

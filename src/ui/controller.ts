@@ -2,13 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { profileEnvironment, verifyAccount } from '../auth/official.js'
+import { disabled, type Account } from '../accounts/account.js'
+import { bindLoginGate, ProfileLoginGate } from '../accounts/login-hold.js'
 import {
   admitLogin,
-  bindLoginGate,
   extractAuthorizeUrl,
   LOGIN_CHILD_TIMEOUT_MS,
   LOGIN_CODE_TIMEOUT_MS,
-  ProfileLoginGate,
   resolveLoginTarget,
   stepLogin,
   toLoginView,
@@ -21,7 +21,7 @@ import { UsageHistory } from '../metrics/history.js'
 import { listedModelId } from '../models.js'
 import { KeyedQueue } from '../routing/control.js'
 import { StickyRouter } from '../routing/router.js'
-import { RouteBlocked, type Account, type Binding, type Reservation } from '../routing/types.js'
+import { RouteBlocked, type Binding } from '../routing/types.js'
 import { StateStore } from '../storage/store.js'
 import { spawnLoginPty, type LoginPty } from './login-pty.js'
 
@@ -42,7 +42,7 @@ interface ExchangeRecord {
 
 function routeBindings(store: StateStore): (identity: string) => string | null {
   if (!store.indexed || store.missingIndexKey('bindings')) {
-    const bindings = store.list<Binding>('bindings')
+    const bindings = store.list('bindings')
     return (identity) =>
       bindings.filter((binding) => binding.identity === identity).at(-1)?.reason ?? null
   }
@@ -79,12 +79,12 @@ export class AccountController {
 
   status() {
     const s = this.state(),
-      reservations = s.list<Reservation>('reservations'),
+      reservations = s.list('reservations'),
       bindings = routeBindings(s)
     return {
       pending: this.deps.pending?.() ?? [],
-      defaultModel: s.get<string>('preferences', 'default-model') ?? this.defaults.model,
-      accounts: s.list<Account>('accounts').map((a) => ({
+      defaultModel: s.get('preferences', 'default-model') ?? this.defaults.model,
+      accounts: s.list('accounts').map((a) => ({
         id: a.identity,
         aliases: a.aliases,
         state: a.state,
@@ -115,7 +115,7 @@ export class AccountController {
     const p = payload as Record<string, unknown>,
       s = this.state()
     if (action === 'setModel') {
-      const accounts = s.list<Account>('accounts')
+      const accounts = s.list('accounts')
       const model = typeof p.model === 'string' ? listedModelId(accounts, p.model) : undefined
       if (model === undefined || !accounts.some((a) => a.state !== 'DISABLED' && a.models[model]))
         throw new RouteBlocked('MODEL_CAPABILITY_UNAVAILABLE')
@@ -127,7 +127,7 @@ export class AccountController {
     const alias = p.alias,
       release = await this.locks.acquire('account-management')
     try {
-      const old = s.list<Account>('accounts').find((a) => a.aliases.includes(alias))
+      const old = s.list('accounts').find((a) => a.aliases.includes(alias))
       if (action === 'add' || action === 'verify') {
         if (action === 'verify' && !old) throw new RouteBlocked('ACCOUNT_NOT_FOUND')
         if (p.profile !== undefined && typeof p.profile !== 'string')
@@ -161,18 +161,14 @@ export class AccountController {
       } else {
         if (!old) throw new RouteBlocked('ACCOUNT_NOT_FOUND')
         if (action === 'remove') {
-          if (s.list<Reservation>('reservations').some((r) => r.identity === old.identity))
+          if (s.list('reservations').some((r) => r.identity === old.identity))
             throw new RouteBlocked('ACCOUNT_BUSY')
           old.aliases = old.aliases.filter((a) => a !== alias)
-          if (!old.aliases.length) {
-            old.state = 'DISABLED'
-            delete old.isDefault
-          }
-          s.set('accounts', old.identity, old)
+          s.set('accounts', old.identity, old.aliases.length ? old : disabled(old))
         } else if (action === 'setDefault') {
           if (old.state === 'DISABLED') throw new RouteBlocked('ACCOUNT_NOT_READY')
           s.transaction(() => {
-            for (const a of s.list<Account>('accounts'))
+            for (const a of s.list('accounts'))
               s.set('accounts', a.identity, { ...a, isDefault: a.identity === old.identity })
           })
         } else throw new RouteBlocked('UNKNOWN_ACTION')
@@ -225,7 +221,7 @@ export class AccountController {
     try {
       const store = this.state()
       bindLoginGate(store, this.gate)
-      const accounts = store.list<Account>('accounts')
+      const accounts = store.list('accounts')
       const resolved = resolveLoginTarget(intent.target, accounts, intent.extraUsageOff)
       profile = resolved.profileRef
       const existing = this.exchanges.get(resolved.profileRef)
@@ -306,7 +302,7 @@ export class AccountController {
   }
 
   #require(target: LoginIntent['target']): ExchangeRecord {
-    const resolved = resolveLoginTarget(target, this.state().list<Account>('accounts'), false)
+    const resolved = resolveLoginTarget(target, this.state().list('accounts'), false)
     const record = this.exchanges.get(resolved.profileRef)
     if (!record || record.state.phase === 'idle') throw new RouteBlocked('LOGIN_NOT_READY')
     return record
@@ -320,12 +316,12 @@ export class AccountController {
   #reservations(store: StateStore, profileRef: string): number {
     const identities = new Set(
       store
-        .list<Account>('accounts')
+        .list('accounts')
         .filter((account) => account.profileRef === profileRef)
         .map((account) => account.identity),
     )
     return store
-      .list<Reservation>('reservations')
+      .list('reservations')
       .filter((reservation) => identities.has(reservation.identity)).length
   }
 
@@ -503,7 +499,7 @@ export class AccountController {
       }
       const store = this.state()
       const previous = record.previousIdentity
-        ? store.get<Account>('accounts', record.previousIdentity)
+        ? store.get('accounts', record.previousIdentity)
         : undefined
       if (previous && previous.identity !== account.identity) {
         this.#apply(record, {

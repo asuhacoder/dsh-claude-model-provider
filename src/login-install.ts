@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, wri
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import type { Account } from './routing/types.js'
+import type { Account } from './accounts/account.js'
 import { RouteBlocked } from './routing/types.js'
 import { StateStore } from './storage/store.js'
 
@@ -155,7 +155,7 @@ export function mirrorProfileReady(
   }
   try {
     let mirrored = false
-    for (const row of store.list<Account>('accounts')) {
+    for (const row of store.list('accounts')) {
       if (row.profileRef !== account.profileRef) continue
       store.set('accounts', row.identity, {
         ...row,

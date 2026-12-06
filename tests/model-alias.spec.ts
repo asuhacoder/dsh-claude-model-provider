@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import { ClaudeCodeAdapter, PROVIDER_ID, resolveConfig } from '../src/index.js'
 import { StickyRouter } from '../src/routing/router.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 import { StateStore } from '../src/storage/store.js'
 import { AccountController } from '../src/ui/controller.js'
 

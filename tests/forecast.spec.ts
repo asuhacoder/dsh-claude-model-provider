@@ -6,7 +6,7 @@ import {
   shadowForecast,
   type DebitSample,
 } from '../src/routing/forecast.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 const now = 1000000
 const a = (identity: string): Account => ({
   identity,
@@ -115,7 +115,7 @@ it('keeps shadow predictions inactive and falls back for unknown capacity, data 
   expect(shadowForecast(pool, req, [], h, () => (t += 60)).reason).toBe('calculation-budget')
 })
 it('applies model-family limits to verified full model identifiers without blocking other families', async () => {
-  const { blockedUntil, matchesScope } = await import('../src/routing/router.js')
+  const { blockedUntil, matchesScope } = await import('../src/accounts/quota.js')
   const x = a('A')
   x.windows = [
     {

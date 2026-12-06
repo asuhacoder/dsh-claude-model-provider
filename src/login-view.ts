@@ -1,4 +1,5 @@
-import { ACCOUNT_ALIAS, RouteBlocked, visibleAccountLabel } from './routing/types.js'
+import { ACCOUNT_ALIAS, visibleAccountLabel } from './accounts/account.js'
+import { RouteBlocked } from './routing/types.js'
 
 declare const brand: unique symbol
 type Brand<T, B extends string> = T & { readonly [brand]: B }

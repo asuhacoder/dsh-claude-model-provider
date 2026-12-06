@@ -12,7 +12,7 @@ import { ClaudeOutputTranslator } from '../src/output.js'
 import { UsageTracker } from '../src/usage.js'
 import { filterClaudeEnvironment, sdkEnvironment } from '../src/process.js'
 import { accountModelInfo } from '../src/models.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 import { resolveCliState } from '../src/cli-state.js'
 import { defaultStateDirectory } from '../src/storage/paths.js'
 

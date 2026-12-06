@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { modelPresentation } from '../src/model-presentation.js'
 import { accountModelCatalog, accountModelInfo, PROVIDER_ID } from '../src/models.js'
-import type { Account } from '../src/routing/types.js'
+import type { Account } from '../src/accounts/account.js'
 
 const account: Account = {
   identity: 'fixture',

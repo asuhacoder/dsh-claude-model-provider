@@ -4,6 +4,8 @@ import {
   type LlmResolvedModelInfo,
 } from '@deepseek-ai/dsh-llm'
 import type { EffortLevel } from '@anthropic-ai/claude-agent-sdk'
+import { stateAllows } from './accounts/account.js'
+import { observedContextWindow } from './accounts/model-metadata.js'
 import { modelPresentation, listedAccountModels } from './model-presentation.js'
 import { CLAUDE_ERROR_CODES, ClaudePluginError } from './errors.js'
 
@@ -143,7 +145,7 @@ export function resolvedModelInfo(
 
 /** Claude Code can list a model only as an alias row whose resolvedModel is the real id. */
 export function listedModelId(
-  accounts: readonly import('./routing/types.js').Account[],
+  accounts: readonly import('./accounts/account.js').Account[],
   model: string,
 ): string {
   if (accounts.some((a) => a.models[model] !== undefined)) return model
@@ -155,7 +157,7 @@ export function listedModelId(
 
 /** Runtime catalog from official control responses, with each account's effort capabilities. */
 export function accountModelCatalog(
-  accounts: readonly import('./routing/types.js').Account[],
+  accounts: readonly import('./accounts/account.js').Account[],
   _defaultModel: string,
 ): readonly LlmModelInfo[] {
   return listedAccountModels(accounts).map((model) => ({
@@ -165,7 +167,7 @@ export function accountModelCatalog(
   }))
 }
 export function accountModelInfo(
-  accounts: readonly import('./routing/types.js').Account[],
+  accounts: readonly import('./accounts/account.js').Account[],
   provider: string,
   model: string,
   defaultModel: string,
@@ -173,7 +175,7 @@ export function accountModelInfo(
   const result = resolvedModelInfo(provider, model, defaultModel),
     id = listedModelId(accounts, resolveClaudeModel(model, defaultModel))
   const matching = accounts.filter(
-    (a) => a.state !== 'DISABLED' && a.state !== 'SUSPENDED' && a.models[id] !== undefined,
+    (a) => stateAllows(a.state, 'inCatalog') && a.models[id] !== undefined,
   )
   if (!matching.length)
     throw new ClaudePluginError(
@@ -191,10 +193,7 @@ export function accountModelInfo(
     description: _fallbackDescription,
     ...metadata
   } = result
-  const observed = matching
-    .map((a) => a.modelMetadata?.[id]?.contextWindow)
-    .filter((n): n is number => n !== undefined && Number.isSafeInteger(n) && n > 0)
-  const contextWindow = observed.length ? Math.min(...observed) : modelContextWindow(id)
+  const contextWindow = observedContextWindow(matching, id) ?? modelContextWindow(id)
   return {
     ...metadata,
     ...(contextWindow === undefined ? {} : { context: { contextWindow } }),
