@@ -151,11 +151,20 @@ export function usageOutcome(
         : 'error'
 }
 
+/** Writes the attempt's row; a row written at hand-over takes how the request ended. */
 export function recordAttempt(turn: Turn, finishedAt: number): void {
   const { attempt, store, req } = turn
-  if (!attempt || attempt.recorded) return
+  if (!attempt) return
+  const id = turn.requestId + ':' + attempt.number
+  if (attempt.recorded) {
+    turn.history.amend(id, {
+      outcome: turn.outcome,
+      ...(attempt.evidence === undefined ? {} : { failure: attempt.evidence }),
+    })
+    return
+  }
   turn.history.record({
-    id: turn.requestId + ':' + attempt.number,
+    id,
     session: turn.key,
     identity: attempt.binding.identity,
     model: turn.model,
