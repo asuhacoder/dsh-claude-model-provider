@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.0-next.13 — 2026-12-07
+
+A model with a 1M context window is advertised as 1M again when one of several accounts has not yet reported its window. Before, the advertised window was the smallest over all accounts that list the model, and an account that had not reported counted as the 200k default. With two accounts, Opus with 1M was therefore advertised as 200k, so DSH compacted early, and past about 330k tokens every turn ran a summary that took about two minutes. Now only reported windows count. If no account has reported a window for the model, the 200k default is still used. An account that has reported 200k still lowers the window to 200k.
+
+When a request moves away from its account and then fails before another account runs it, the usage record now stores the error code the user saw. Before, a single-account user who hit quota saw `POOL_UNAVAILABLE` while the record said `SUBSCRIPTION_PROVIDER_FAILED`. Now the moved attempt's record is updated with the final outcome and failure. No record is added, the per-account totals are unchanged, and the stored schema is unchanged.
+
+A request that fails on a second account before generating anything, for example at the official login check, no longer stores the previous account's SDK events in its failure evidence. Before, its record could show events such as a `rate_limit_event` on an account that never ran a query. Now each attempt stores only its own events, so such a failure stores `sdk: { events: 0 }`. Existing records are left as they are.
+
+The account panel's login flow no longer sends `SIGKILL` to a `claude auth login` process that has already exited. Before, finishing, failing or closing a login sent the signal again after the CLI exited, and on macOS and Linux that process id may by then belong to another process. Cancel and timeout still stop a running login CLI once.
+
+The provider's internal modules were reorganized into `accounts/`, `sessions/` and `claude/`, and a test now enforces which modules may import which. The public API, error codes and messages, CLI output, RPC routes, MCP tool names and `state.sqlite` are unchanged, and no migration is needed.
+
 ## 0.1.0-next.12 — 2026-12-06
 
 A turn no longer fails with `CLAUDE_PROTOCOL_ERROR` when Claude Code recovers a dropped API stream by sending the request again without streaming. Before, the translator learned content only from stream events, so a completed assistant message with no `stream_event` left no streamed blocks to compare with the completed ones, and the turn failed with `partial and completed assistant content did not reconcile`. Now each completed block of a non-streamed response is sent to DSH as a whole block, as `block-start`, one delta and `block-end`, so reconciliation and the replay fingerprint match. Streamed responses are unchanged. A stream cut off after DSH already saw part of a tool call still fails closed, as in the earlier resend repair.
