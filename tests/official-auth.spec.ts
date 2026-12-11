@@ -1,4 +1,7 @@
 import { it, expect, vi, beforeEach } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 const fake = vi.hoisted(() => ({
   exec: vi.fn(),
   models: vi.fn(),
@@ -239,6 +242,9 @@ it('keeps the capability failure when closing the probe also fails', async () =>
   await expect(officialModels('claude', 'default')).rejects.toThrow('models failed')
 })
 it('verifies before and after control, retains only profile reference and enforces billing confirmation', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-official-home-'))
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
   const s = new StateStore(':memory:')
   try {
     const a = await verifyAccount(s, 'claude', 'primary', 'default', true)
@@ -270,5 +276,7 @@ it('verifies before and after control, retains only profile reference and enforc
     )
   } finally {
     s.close()
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
   }
 })

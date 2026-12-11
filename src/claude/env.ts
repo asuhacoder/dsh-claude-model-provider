@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { SENSITIVE_ENV_PATTERN } from '@deepseek-ai/dsh-subprocess'
 
 type Environment = Readonly<Record<string, string | undefined>>
@@ -47,6 +49,11 @@ const AUTH_STATUS_ENV = [
 /** The profile reaches Claude only from config; the default profile sets nothing. */
 export function profileConfigDir(profileRef: string): { CLAUDE_CONFIG_DIR?: string } {
   return profileRef === 'default' ? {} : { CLAUDE_CONFIG_DIR: profileRef }
+}
+
+/** The directory Claude keeps a profile's config in. */
+export function profileDirectory(profileRef: string): string {
+  return profileRef === 'default' ? join(homedir(), '.claude') : profileRef
 }
 
 function pick(names: readonly string[], source: Environment): NodeJS.ProcessEnv {

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
+import { userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Account } from './accounts/account.js'
+import { profileDirectory } from './claude/env.js'
 import { RouteBlocked } from './routing/types.js'
 import { StateStore, updateAccount } from './storage/store.js'
 
@@ -18,10 +19,6 @@ export function credentialServiceName(directory: string | undefined): string {
 }
 
 type KeychainCopy = (stagingDir: string, profileRef: string) => Promise<boolean>
-
-function profileDirectory(profileRef: string): string {
-  return profileRef === 'default' ? join(homedir(), '.claude') : profileRef
-}
 
 function replaceCredentials(destinationDir: string, read: () => Buffer): void {
   const temporary = join(destinationDir, `.${CREDENTIAL_FILE}.${process.pid}.tmp`)
