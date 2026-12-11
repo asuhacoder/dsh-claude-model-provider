@@ -1,6 +1,10 @@
-# Release status — 2026-12-07
+# Release status — 2026-12-11
 
-## Current candidate: 0.1.0-next.13
+## Current candidate: 0.1.0-next.14
+
+A `v0.1.0-next.14` tag on `main` publishes the CI-verified tarball to npm `next` with provenance and creates the GitHub prerelease. `latest` is unchanged. It contains the current-plan model list after a plan change and a new login, described in CHANGELOG.md. The merged source was checked on the maintainer Mac against the real primary profile; no real-account run of this exact artifact is claimed.
+
+## Historical candidate: 0.1.0-next.13
 
 A `v0.1.0-next.13` tag on `main` publishes the CI-verified tarball to npm `next` with provenance and creates the GitHub prerelease. `latest` is unchanged. It contains the 1M context window advertised while an account has not yet reported its window, the final error code stored after an account hand-over, failure evidence limited to the attempt's own SDK events, no second `SIGKILL` to an exited login CLI, and the internal module reorganization without behavior change described in CHANGELOG.md. No real-account run of this exact artifact is claimed.
 
