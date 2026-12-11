@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-next.14 — 2026-12-11
+
+After a Claude account changes its plan, for example from Free to Ultra, and logs in again, verify, add and the background refresh now store the model list of the current plan. Before, Claude Code served its cached model catalog for the profile even though the cache is keyed by organisation and account but not by plan, and a headless probe returns an existing cache file as it is. An upgraded account therefore kept its old Free-plan list without Opus and Fable, so Opus was never routed to it and the pool returned `POOL_UNAVAILABLE`. Now the profile's cached catalog for that organisation is dropped before the model list is read, so Claude Code fetches the current plan's catalog. Files of other organisations, unrelated files and the `.headless-failed.json` markers are left alone. The stored format is unchanged.
+
 ## 0.1.0-next.13 — 2026-12-07
 
 A model with a 1M context window is advertised as 1M again when one of several accounts has not yet reported its window. Before, the advertised window was the smallest over all accounts that list the model, and an account that had not reported counted as the 200k default. With two accounts, Opus with 1M was therefore advertised as 200k, so DSH compacted early, and past about 330k tokens every turn ran a summary that took about two minutes. Now only reported windows count. If no account has reported a window for the model, the 200k default is still used. An account that has reported 200k still lowers the window to 200k.
