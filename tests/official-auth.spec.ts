@@ -244,6 +244,7 @@ it('keeps the capability failure when closing the probe also fails', async () =>
 it('verifies before and after control, retains only profile reference and enforces billing confirmation', async () => {
   const home = mkdtempSync(join(tmpdir(), 'dsh-official-home-'))
   vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
   const s = new StateStore(':memory:')
   try {
     const a = await verifyAccount(s, 'claude', 'primary', 'default', true)

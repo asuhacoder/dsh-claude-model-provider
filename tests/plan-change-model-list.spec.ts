@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const ORG = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
@@ -43,7 +43,7 @@ const catalogEntry = (plan: Plan) =>
 
 /** Claude Code headless: any cached entry for the org is served as is; only a miss reaches the server. */
 function supportedModels(env: NodeJS.ProcessEnv) {
-  const dir = catalogDir(env.CLAUDE_CONFIG_DIR ?? join(env.HOME!, '.claude'))
+  const dir = catalogDir(env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'))
   const cached =
     existsSync(dir) &&
     readdirSync(dir, { withFileTypes: true }).some(
@@ -131,6 +131,7 @@ it('reads the current plan when the cached catalog entry is corrupt', async () =
 
 it('reads the current plan for the default profile under the home directory', async () => {
   vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
   const dir = catalogDir(join(root, '.claude'))
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, entryName(ORG)), catalogEntry('free'))
