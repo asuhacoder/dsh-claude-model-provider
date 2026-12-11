@@ -14,6 +14,7 @@ import {
 import { RouteBlocked } from '../routing/types.js'
 import { StateStore } from '../storage/store.js'
 import { authStatusEnvironment } from '../claude/env.js'
+import { dropModelCatalogCache } from '../claude/model-catalog-cache.js'
 import { isolatedQueryOptions, quietSettings } from '../claude/sdk-options.js'
 const execute = promisify(execFile)
 const BILLING =
@@ -38,6 +39,7 @@ export interface OfficialStatus {
   orgId?: string
   subscriptionType?: string
 }
+type SubscriptionStatus = OfficialStatus & { orgId: string }
 const AUTH_STATUS_TIMEOUT_MS = 45_000
 const AUTH_STATUS_ATTEMPTS = 2
 const AUTH_STATUS_RETRY_DELAY_MS = 200
@@ -76,19 +78,19 @@ function statusObject(stdout: string): OfficialStatus {
   if (typeof value !== 'object' || value === null) throw new TypeError('not a JSON object')
   return value as OfficialStatus
 }
-function officialSubscription(parsed: OfficialStatus, profileRef: string): OfficialStatus {
+function officialSubscription(parsed: OfficialStatus, profileRef: string): SubscriptionStatus {
   if (!parsed.loggedIn) throw subscriptionLoginRequired(profileRef)
   if (parsed.authMethod !== 'claude.ai' || parsed.apiProvider !== 'firstParty')
     throw new RouteBlocked('SUBSCRIPTION_AUTH_REQUIRED')
   if (!parsed.orgId) throw new RouteBlocked('STABLE_SUBSCRIPTION_IDENTITY_UNAVAILABLE')
-  return parsed
+  return { ...parsed, orgId: parsed.orgId }
 }
 async function readOfficialStatus(
   command: string,
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
   profileRef: string,
-): Promise<OfficialStatus> {
+): Promise<SubscriptionStatus> {
   const startedAt = Date.now()
   let stdout: string
   let stderr: string | undefined
@@ -134,7 +136,7 @@ export async function officialStatus(
   command: string,
   profileRef: string,
   limits?: AuthStatusLimits,
-): Promise<OfficialStatus> {
+): Promise<SubscriptionStatus> {
   if (billingConflicts(process.env).length) throw new RouteBlocked('BILLING_ENV_CONFLICT')
   const env = profileEnvironment(profileRef)
   const timeoutMs = limits?.timeoutMs ?? AUTH_STATUS_TIMEOUT_MS
@@ -185,7 +187,7 @@ export async function officialModels(command: string, profileRef: string): Promi
   }
 }
 /** An account's identity: the subscription organisation, keyed with this store's salt. */
-function subscriptionIdentity(store: StateStore, orgId: string | undefined): string {
+function subscriptionIdentity(store: StateStore, orgId: string): string {
   return store.hash('subscription-org:' + orgId)
 }
 export type OfficialCatalog = Pick<Account, 'identity' | 'models'> &
@@ -197,6 +199,7 @@ export async function readOfficialCatalog(
   profileRef: string,
 ): Promise<OfficialCatalog> {
   const status = await officialStatus(command, profileRef)
+  await dropModelCatalogCache(profileRef, status.orgId)
   const models = (await officialModels(command, profileRef)).filter((m) => m.value !== 'default')
   const after = await officialStatus(command, profileRef)
   if (status.orgId !== after.orgId) throw new RouteBlocked('IDENTITY_CHANGED')
@@ -241,7 +244,7 @@ export async function assertAccount(
   account: Account,
 ): Promise<void> {
   if (!account.extraUsageOffConfirmedAt) throw new RouteBlocked('EXTRA_USAGE_OFF_UNCONFIRMED')
-  let status: OfficialStatus
+  let status: SubscriptionStatus
   try {
     status = await officialStatus(command, account.profileRef)
   } catch (error) {

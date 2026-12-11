@@ -285,7 +285,7 @@ it('prints help without resolving a profile or opening its state', async () => {
 it('separates offline doctor, guarded live doctor, recovery and diagnostic failure', async () => {
   const output = vi.fn(),
     doctor = vi.fn(async () => ({ overall: 'pass' }) as never),
-    status = vi.fn(async () => ({ loggedIn: true }))
+    status = vi.fn(async () => ({ loggedIn: true, orgId: 'org' }))
   expect(await runProviderCli(['doctor', '--offline'], { output, doctor, status })).toBe(0)
   expect(status).not.toHaveBeenCalled()
   expect(await runProviderCli(['doctor', '--live'], { output, doctor, status })).toBe(2)
