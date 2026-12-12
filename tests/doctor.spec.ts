@@ -344,38 +344,42 @@ describe('dsh-claude-plugin doctor', () => {
     })
   })
 
-  it('validates peer range accepts 0.2.x prereleases under default npm semver', () => {
-    const peerRange =
-      '>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-0 <0.2.2-0 || >=0.2.2-0 <0.2.3-0 || ' +
-      '>=0.2.3-0 <0.2.4-0 || >=0.2.4-0 <0.2.5-0 || >=0.2.5-0 <0.2.6-0 || ' +
-      '>=0.2.6-0 <0.2.7-0 || >=0.2.7-0 <0.2.8-0 || >=0.2.8-0 <0.2.9-0 || >=0.2.9-0 <0.3.0-0'
+  it('validates the shipped dsh peer range accepts 0.3.x prereleases under default npm semver', () => {
+    const peers: Record<string, string> = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ).peerDependencies
+    const dshPeers = [
+      '@deepseek-ai/dsh-attachment',
+      '@deepseek-ai/dsh-llm',
+      '@deepseek-ai/dsh-subprocess',
+    ]
+    const peerRange = peers['@deepseek-ai/dsh-llm']!
+    expect(dshPeers.map((name) => peers[name])).toEqual(dshPeers.map(() => peerRange))
     const semver = require('semver') as { satisfies: (v: string, r: string) => boolean }
     const acceptedByBoth = [
-      '0.2.0-rc.2',
-      '0.2.0-rc.3',
-      '0.2.0',
-      '0.2.1-0',
-      '0.2.1-alpha.1',
-      '0.2.1-rc.2',
-      '0.2.1-rc.3',
-      '0.2.1-rc.4',
-      '0.2.1-rc.5',
-      '0.2.1',
-      '0.2.2-alpha.1',
-      '0.2.2-alpha.2',
-      '0.2.2-alpha.3',
-      '0.2.2-rc.1',
-      '0.2.2-rc.2',
-      '0.2.2-rc.3',
-      '0.2.2-rc.4',
-      '0.2.2-rc.5',
-      '0.2.5-rc.1',
-      '0.2.9-rc.1',
-      '0.2.9',
-      '0.2.10',
-      '0.2.99',
+      '0.3.0-rc.1',
+      '0.3.0-rc.2',
+      '0.3.0',
+      '0.3.1-0',
+      '0.3.1-alpha.1',
+      '0.3.1-rc.1',
+      '0.3.1',
+      '0.3.5-rc.1',
+      '0.3.9-rc.1',
+      '0.3.9',
+      '0.3.10',
+      '0.3.99',
     ]
-    const rejectedByBoth = ['0.2.0-rc.1', '0.1.9', '0.3.0-0', '0.3.0-alpha.1', '0.3.0']
+    const rejectedByBoth = [
+      '0.3.0-0',
+      '0.3.0-alpha.1',
+      '0.3.0-rc.0',
+      '0.2.2-rc.5',
+      '0.2.9',
+      '0.4.0-0',
+      '0.4.0-rc.1',
+      '0.4.0',
+    ]
     for (const version of acceptedByBoth) {
       expect(satisfiesVersionRange(version, peerRange)).toBe(true)
       expect(semver.satisfies(version, peerRange)).toBe(true)
@@ -384,8 +388,8 @@ describe('dsh-claude-plugin doctor', () => {
       expect(satisfiesVersionRange(version, peerRange)).toBe(false)
       expect(semver.satisfies(version, peerRange)).toBe(false)
     }
-    expect(satisfiesVersionRange('0.2.10-rc.1', peerRange)).toBe(true)
-    expect(semver.satisfies('0.2.10-rc.1', peerRange)).toBe(false)
+    expect(satisfiesVersionRange('0.3.10-rc.1', peerRange)).toBe(true)
+    expect(semver.satisfies('0.3.10-rc.1', peerRange)).toBe(false)
   })
 
   it('validates configuration and semver including prerelease lower bounds', async () => {

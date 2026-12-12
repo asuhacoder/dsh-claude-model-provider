@@ -141,12 +141,17 @@ export class ClaudeContentEncoder {
         `DSH attachment media type ${JSON.stringify(ref.mediaType)} is unavailable`,
       )
     }
+    const maxImageBytes = Math.min(
+      CLAUDE_MAX_ENCODED_IMAGE_BYTES,
+      attachments.imageLimits.maxImageBytes,
+    )
     const request = await attachments.readImageRequest(
       ref,
       {
         width: Math.min(CLAUDE_MAX_IMAGE_DIMENSION, ref.width),
         height: Math.min(CLAUDE_MAX_IMAGE_DIMENSION, ref.height),
-        maxBytes: Math.min(CLAUDE_MAX_ENCODED_IMAGE_BYTES, attachments.imageLimits.maxImageBytes),
+        maxImageBytes,
+        imageTargetBytes: maxImageBytes,
       },
       signal,
     )
