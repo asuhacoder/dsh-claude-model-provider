@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "verifiedDate": "2026-12-17",
+  "verifiedDate": "2026-12-23",
   "packages": {
     "@deepseek-ai/dsh": {
-      "version": "0.3.0-rc.4",
+      "version": "0.3.0-rc.5",
       "distTags": {
-        "next": "0.3.0-rc.4",
-        "latest": "0.3.0-rc.3",
+        "next": "0.3.0-rc.5",
+        "latest": "0.3.0-rc.4",
         "alpha": "0.3.0-alpha.1"
       },
-      "integrity": "sha512-oFCpk2UMNSwwVECCq7HIbOD7zwg7z9CXkaDKXhUd00AdsE7fG6WFd4P32AN+qmO+uwvloK5QqHMReu1823p37Q==",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.3.0-rc.4.tgz",
+      "integrity": "sha512-EhmlJGikusfAdsk1JNXL6xZB56KL534ABYAzPFAX+/iRoiJuWrFE1ODtIp3goasOMCK6bVOShf0CNhHvO3K85g==",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.3.0-rc.5.tgz",
       "engines": {
         "node": "^24.22.3 || >=26.13.1"
       },
@@ -21,14 +21,14 @@
       }
     },
     "@deepseek-ai/dsh-llm": {
-      "version": "0.3.0-rc.4",
+      "version": "0.3.0-rc.5",
       "distTags": {
         "latest": "0.0.1-rc.1",
-        "next": "0.3.0-rc.4",
+        "next": "0.3.0-rc.5",
         "alpha": "0.3.0-alpha.1"
       },
-      "integrity": "sha512-BC81d2puC6fQ466AG+45u+yjaaSatcA0HJUb10aqTz4a2tTfgOPnYV/Pe7KNv7YgfqgHXaSgGelrExbklnkYiA==",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-llm/-/dsh-llm-0.3.0-rc.4.tgz",
+      "integrity": "sha512-1R7/+EMRlpr8ejVh0uwpzZl0z8qNSlJt3PSRQ7mD74ov6hB4RdPryIXaWy5QGaJI2jJJrgGDcVTI3rH1HHOXZw==",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-llm/-/dsh-llm-0.3.0-rc.5.tgz",
       "engines": null,
       "repository": {
         "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
@@ -37,14 +37,14 @@
       }
     },
     "@deepseek-ai/dsh-attachment": {
-      "version": "0.3.0-rc.4",
+      "version": "0.3.0-rc.5",
       "distTags": {
         "latest": "0.0.1-rc.1",
-        "next": "0.3.0-rc.4",
+        "next": "0.3.0-rc.5",
         "alpha": "0.3.0-alpha.1"
       },
-      "integrity": "sha512-CyiI4AAqiBoYiZMXLwzgOv1bYIX9mdw9CiMvR1KxsPm2bZUPXV+ibslYTtHQjmMVe/zne+86jqMoisxkMtF4EA==",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-attachment/-/dsh-attachment-0.3.0-rc.4.tgz",
+      "integrity": "sha512-/Nkqs5gzGrERF9qNorkKZBL72EkDMKRxNxxIqbqgTuYo7XjFkm4tkWKfpYvIsd4gRN0N41RR5vA9zsNvkJcjWg==",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-attachment/-/dsh-attachment-0.3.0-rc.5.tgz",
       "engines": null,
       "repository": {
         "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
@@ -53,14 +53,14 @@
       }
     },
     "@deepseek-ai/dsh-subprocess": {
-      "version": "0.3.0-rc.4",
+      "version": "0.3.0-rc.5",
       "distTags": {
         "latest": "0.0.1-rc.1",
-        "next": "0.3.0-rc.4",
+        "next": "0.3.0-rc.5",
         "alpha": "0.3.0-alpha.1"
       },
-      "integrity": "sha512-3E4UdC49K/wi9QhZ2ygOnOOHsjvFavWxFI0vo1ccOqicYz6KE+Hb0cfHdE5CbhWHqK7hqOjIS090V6TOGHlLmQ==",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-subprocess/-/dsh-subprocess-0.3.0-rc.4.tgz",
+      "integrity": "sha512-1KQW0upuk+Vo5yas2tMHrrzUByvRtpUDbJPeMnCrtOmXBrlmM5Ds3w8zOh1eqYvI4JZv/eAk7jBMeUHbA/ovAA==",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-subprocess/-/dsh-subprocess-0.3.0-rc.5.tgz",
       "engines": null,
       "repository": {
         "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
@@ -69,14 +69,14 @@
       }
     },
     "@deepseek-ai/dsh-subprocess-local": {
-      "version": "0.3.0-rc.4",
+      "version": "0.3.0-rc.5",
       "distTags": {
         "latest": "0.0.1-rc.1",
-        "next": "0.3.0-rc.4",
+        "next": "0.3.0-rc.5",
         "alpha": "0.3.0-alpha.1"
       },
-      "integrity": "sha512-4LT7Hgx42F+5ZTJwf3wHASX/W/i75ZRwpKLi22Ebs8TFqM7Z7xSv/mePAWIJAffbNqQ7qsOYpcCB8rEJWhKe3A==",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-subprocess-local/-/dsh-subprocess-local-0.3.0-rc.4.tgz",
+      "integrity": "sha512-Y1CSTsvYB684arGWtwzQ3tRwfN1NHHga4iVXSDhiKwZ8kUx1oXbQjkuMl7FDAf4DsqOSjePrzYR61b1HPQI+qw==",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-subprocess-local/-/dsh-subprocess-local-0.3.0-rc.5.tgz",
       "engines": null,
       "repository": {
         "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
