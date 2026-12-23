@@ -102,6 +102,15 @@ function user(id: string, text: string): Message {
   }
 }
 
+function system(id: string, ...sections: string[]): Message {
+  return {
+    id: id as never,
+    role: 'system',
+    content: sections.map((text) => ({ type: 'text', text })),
+    source: { kind: 'system-prompt' },
+  }
+}
+
 function assistant(id: string, text: string, model = 'default', replayState?: unknown): Message {
   return {
     id: id as never,
@@ -784,6 +793,36 @@ describe('per-session Claude bridge', () => {
     expect(fixture.queries).toHaveLength(2)
     expect(fixture.requests[1]?.options.systemPrompt).toBe('changed')
     expect(fixture.queries[0]?.closed).toBe(true)
+    await fixture.manager.dispose()
+  })
+
+  it('folds DSH system sections and a later section update into the system prompt and rebuilds', async () => {
+    const fixture = harness((query, _turn, queryIndex) =>
+      query.emit(queryIndex === 0 ? textTurn('one', 1, 1) : textTurn('two', 2, 2)),
+    )
+    const head = system('s0', 'base rules', '', 'tool rules')
+    const u1 = user('u1', 'first')
+    const loopBuilt = (messages: Message[]): GenerateOptions => {
+      const { system: _oneShot, ...options } = request(messages, 'session-a')
+      return options
+    }
+    await collect(fixture.adapter.stream(loopBuilt([head, u1])))
+    const updated = await collect(
+      fixture.adapter.stream(
+        loopBuilt([
+          head,
+          u1,
+          assistant('a1', 'one'),
+          system('s1', 'added rules'),
+          user('u2', 'second'),
+        ]),
+      ),
+    )
+    expect(updated.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+    expect(fixture.requests.map((entry) => entry.options.systemPrompt)).toEqual([
+      'base rules\n\ntool rules',
+      'base rules\n\ntool rules\n\nadded rules',
+    ])
     await fixture.manager.dispose()
   })
 

@@ -305,7 +305,7 @@ describe('subscription routing acceptance', () => {
     expect(env.ANTHROPIC_API_KEY).toBeUndefined()
     expect(env.CLAUDE_CONFIG_DIR).toBe('/tmp/profile')
   })
-  it('A-025 A-027 projects the real DSH 0.2 system-role slot without promoting tool text', () => {
+  it('A-025 A-027 projects the real DSH system-role slot without promoting tool text', () => {
     const result = prepareDshRequest({
       provider: 'claude-sdk-local',
       model: 'opus',

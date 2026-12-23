@@ -36,10 +36,10 @@ Every `file:line` below points to that baseline. A guard is written as `tests/<f
 Peer dependencies, verbatim (`package.json:100-105`):
 - `@deepseek-ai/cordis`: `^4.0.4 || ~4.0.6-alpha.1`
 - `@deepseek-ai/dsh-attachment`, `@deepseek-ai/dsh-llm`, `@deepseek-ai/dsh-subprocess` all use the same range:
-  `>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-0 <0.2.2-0 || >=0.2.2-0 <0.2.3-0 || >=0.2.3-0 <0.2.4-0 || >=0.2.4-0 <0.2.5-0 || >=0.2.5-0 <0.2.6-0 || >=0.2.6-0 <0.2.7-0 || >=0.2.7-0 <0.2.8-0 || >=0.2.8-0 <0.2.9-0 || >=0.2.9-0 <0.3.0-0`
+  `>=0.3.0-rc.1 <0.3.1-0 || >=0.3.1-0 <0.3.2-0 || >=0.3.2-0 <0.3.3-0 || >=0.3.3-0 <0.3.4-0 || >=0.3.4-0 <0.3.5-0 || >=0.3.5-0 <0.3.6-0 || >=0.3.6-0 <0.3.7-0 || >=0.3.7-0 <0.3.8-0 || >=0.3.8-0 <0.3.9-0 || >=0.3.9-0 <0.4.0-0`
 
-  In effect this is dsh `0.2.0-rc.2` up to `<0.3.0-0`, with prereleases included. The range is split into one band per minor, so default npm semver accepts the prereleases.
-  - Guard: `tests/doctor.spec.ts` › `dsh-claude-plugin doctor` › `validates peer range accepts 0.2.x prereleases under default npm semver`. It lists rc.3, rc.4 and rc.5 (#61, #68, #70).
+  In effect this is dsh `0.3.0-rc.1` up to `<0.4.0-0`, with prereleases included. The range is split into one band per patch line, because default npm semver admits a prerelease only through a comparator naming the same `x.y.z`. DSH 0.2 is no longer supported: the 0.3 attachment request target renamed `maxBytes`, so one build cannot serve both.
+  - Guard: `tests/doctor.spec.ts` › `dsh-claude-plugin doctor` › `validates the shipped dsh peer range accepts 0.3.x prereleases under default npm semver`. It reads the range from `package.json`.
 
 Runtime dependencies are exact pins (`package.json:107-113`):
 - `@anthropic-ai/claude-agent-sdk` `0.3.286`
@@ -421,7 +421,7 @@ Guards:
 |---|---|
 | routing (`src/routing/router.ts`) | `POOL_UNAVAILABLE`:124, `ESTIMATE_PROBE_IN_FLIGHT`:141, `BOUND_ACCOUNT_UNAVAILABLE`:172/294/305/313, `MODEL_CAPABILITY_UNAVAILABLE`:174/326, `BOUND_ACCOUNT_COOLDOWN`:186, `SESSION_BUSY`:192/335, `ACCOUNT_QUEUE`:197, `UNSAFE_MIGRATION`:282/331, `OUTCOME_UNKNOWN`:285, `QUOTA_MIGRATION_UNCONFIRMED`:296, `CAPABILITY_MIGRATION_UNCONFIRMED`:315, `STALE_GENERATION`:356, `SUBSCRIPTION_LOGIN_REQUIRED` (`subscriptionLoginRequired`, types.ts:89) |
 | control (`src/routing/control.ts`) | `ABORTED`:8/31/34, `PROVIDER_CIRCUIT_OPEN`:81 |
-| session provider (`src/sessions/provider.ts`) | `UNSUPPORTED_SYSTEM_CONTENT`:42, `NONLEADING_SYSTEM_MESSAGE`:45, `EXTRA_USAGE_DETECTED`:126, `SDK_RETRY_BUDGET_EXHAUSTED`:153, `PROVIDER_CLOSED`:209, `REQUEST_DEADLINE`:373, `QUEUE_DEADLINE`:390, `ATTEMPT_BUDGET_EXHAUSTED`:523/722, `EXTRA_USAGE_OFF_UNCONFIRMED`:554, `ACCOUNT_STATE_CHANGED`:559, `MISSING_TERMINAL`:696, `SUBSCRIPTION_PROVIDER_FAILED`:685/743 |
+| session provider (`src/sessions/provider.ts`) | `UNSUPPORTED_SYSTEM_CONTENT`:42, `EXTRA_USAGE_DETECTED`:126, `SDK_RETRY_BUDGET_EXHAUSTED`:153, `PROVIDER_CLOSED`:209, `REQUEST_DEADLINE`:373, `QUEUE_DEADLINE`:390, `ATTEMPT_BUDGET_EXHAUSTED`:523/722, `EXTRA_USAGE_OFF_UNCONFIRMED`:554, `ACCOUNT_STATE_CHANGED`:559, `MISSING_TERMINAL`:696, `SUBSCRIPTION_PROVIDER_FAILED`:685/743 |
 | auth (`src/auth/official.ts`) | `PROFILE_MUST_BE_ABSOLUTE`:23, `SUBSCRIPTION_AUTH_REQUIRED`:92, `STABLE_SUBSCRIPTION_IDENTITY_UNAVAILABLE`:93, `AUTH_STATUS_INVALID_OUTPUT`:132, `AUTH_STATUS_TIMEOUT`, `AUTH_STATUS_COMMAND_FAILED`, `BILLING_ENV_CONFLICT`:148, `IDENTITY_CHANGED`:219, `INVALID_ALIAS`:242, `EXTRA_USAGE_OFF_UNCONFIRMED`:260, `PROFILE_IDENTITY_CHANGED`:272 |
 | login (`login-view`, `login-exchange`, `login-install`, controller) | `INVALID_PAYLOAD`, `INVALID_ALIAS`, `INVALID_PROFILE`, `PROFILE_MUST_BE_ABSOLUTE`, `LOGIN_CODE_REJECTED`, `LOGIN_NOT_READY`, `LOGIN_INCOMPLETE`, `LOGIN_CANCELLED`, `PROFILE_LOGIN_BUSY`, `LOGIN_NOT_COMMITTED`, `ALIAS_IDENTITY_CHANGED`, `ACCOUNT_NOT_FOUND`, `ACCOUNT_BUSY`, `ACCOUNT_NOT_READY`, `UNKNOWN_ACTION` |
 | RPC envelope | `INVALID_ENVELOPE`, `ACCOUNT_OPERATION_FAILED` |
