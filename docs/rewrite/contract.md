@@ -36,10 +36,10 @@ Every `file:line` below points to that baseline. A guard is written as `tests/<f
 Peer dependencies, verbatim (`package.json:100-105`):
 - `@deepseek-ai/cordis`: `^4.0.4 || ~4.0.6-alpha.1`
 - `@deepseek-ai/dsh-attachment`, `@deepseek-ai/dsh-llm`, `@deepseek-ai/dsh-subprocess` all use the same range:
-  `>=0.3.0-rc.1 <0.3.1-0 || >=0.3.1-0 <0.3.2-0 || >=0.3.2-0 <0.3.3-0 || >=0.3.3-0 <0.3.4-0 || >=0.3.4-0 <0.3.5-0 || >=0.3.5-0 <0.3.6-0 || >=0.3.6-0 <0.3.7-0 || >=0.3.7-0 <0.3.8-0 || >=0.3.8-0 <0.3.9-0 || >=0.3.9-0 <0.4.0-0`
+  `>=0.3.0-rc.1 <0.3.1-0 || >=0.3.1-0 <0.3.2-0 || >=0.3.2-0 <0.3.3-0 || >=0.3.3-0 <0.3.4-0 || >=0.3.4-0 <0.3.5-0 || >=0.3.5-0 <0.3.6-0 || >=0.3.6-0 <0.3.7-0 || >=0.3.7-0 <0.3.8-0 || >=0.3.8-0 <0.3.9-0 || >=0.3.9-0 <0.4.0-0 || >=0.4.0-rc.1 <0.4.1-0 || >=0.4.1-0 <0.4.2-0 || >=0.4.2-0 <0.4.3-0 || >=0.4.3-0 <0.4.4-0 || >=0.4.4-0 <0.4.5-0 || >=0.4.5-0 <0.4.6-0 || >=0.4.6-0 <0.4.7-0 || >=0.4.7-0 <0.4.8-0 || >=0.4.8-0 <0.4.9-0 || >=0.4.9-0 <0.5.0-0`
 
-  In effect this is dsh `0.3.0-rc.1` up to `<0.4.0-0`, with prereleases included. The range is split into one band per patch line, because default npm semver admits a prerelease only through a comparator naming the same `x.y.z`. DSH 0.2 is no longer supported: the 0.3 attachment request target renamed `maxBytes`, so one build cannot serve both.
-  - Guard: `tests/doctor.spec.ts` › `dsh-claude-plugin doctor` › `validates the shipped dsh peer range accepts 0.3.x prereleases under default npm semver`. It reads the range from `package.json`.
+  In effect this is dsh `0.3.0-rc.1` up to `<0.4.0-0`, plus `0.4.0-rc.1` up to `<0.5.0-0`, with prereleases included. The range is split into one band per patch line, because default npm semver admits a prerelease only through a comparator naming the same `x.y.z`. DSH 0.2 is no longer supported: the 0.3 attachment request target renamed `maxBytes`, so one build cannot serve both. DSH 0.3 stays in range: the 0.4 packages this plugin imports keep the same adapter, attachment-request, and subprocess call shapes.
+  - Guard: `tests/doctor.spec.ts` › `dsh-claude-plugin doctor` › `validates the shipped dsh peer range accepts 0.3.x and 0.4.x prereleases under default npm semver`. It reads the range from `package.json`.
 
 Runtime dependencies are exact pins (`package.json:107-113`):
 - `@anthropic-ai/claude-agent-sdk` `0.3.286`

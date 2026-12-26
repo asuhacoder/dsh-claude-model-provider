@@ -344,7 +344,7 @@ describe('dsh-claude-plugin doctor', () => {
     })
   })
 
-  it('validates the shipped dsh peer range accepts 0.3.x prereleases under default npm semver', () => {
+  it('validates the shipped dsh peer range accepts 0.3.x and 0.4.x prereleases under default npm semver', () => {
     const peers: Record<string, string> = JSON.parse(
       readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
     ).peerDependencies
@@ -369,6 +369,17 @@ describe('dsh-claude-plugin doctor', () => {
       '0.3.9',
       '0.3.10',
       '0.3.99',
+      '0.4.0-rc.1',
+      '0.4.0',
+      '0.4.1-0',
+      '0.4.1-alpha.1',
+      '0.4.1-rc.1',
+      '0.4.1',
+      '0.4.5-rc.1',
+      '0.4.9-rc.1',
+      '0.4.9',
+      '0.4.10',
+      '0.4.99',
     ]
     const rejectedByBoth = [
       '0.3.0-0',
@@ -377,8 +388,11 @@ describe('dsh-claude-plugin doctor', () => {
       '0.2.2-rc.5',
       '0.2.9',
       '0.4.0-0',
-      '0.4.0-rc.1',
-      '0.4.0',
+      '0.4.0-alpha.1',
+      '0.4.0-rc.0',
+      '0.5.0-0',
+      '0.5.0-rc.1',
+      '0.5.0',
     ]
     for (const version of acceptedByBoth) {
       expect(satisfiesVersionRange(version, peerRange)).toBe(true)
@@ -390,6 +404,8 @@ describe('dsh-claude-plugin doctor', () => {
     }
     expect(satisfiesVersionRange('0.3.10-rc.1', peerRange)).toBe(true)
     expect(semver.satisfies('0.3.10-rc.1', peerRange)).toBe(false)
+    expect(satisfiesVersionRange('0.4.10-rc.1', peerRange)).toBe(true)
+    expect(semver.satisfies('0.4.10-rc.1', peerRange)).toBe(false)
   })
 
   it('validates configuration and semver including prerelease lower bounds', async () => {
