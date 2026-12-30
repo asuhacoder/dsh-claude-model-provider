@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-next.15 — 2026-12-30
+
+**Breaking: dsh 0.2 is no longer supported.** This version supports dsh 0.3 from `0.3.0-rc.1` and dsh 0.4 from `0.4.0-rc.1`, including later patch releases of both. The alpha versions of 0.3.0 and 0.4.0, and dsh 0.5, are outside the range. If you use dsh 0.2, upgrade dsh first or stay on `0.1.0-next.14`. dsh 0.3 changed the attachment API that this plugin uses to read images, so one build cannot serve both 0.2 and 0.3. Development checks now run on dsh 0.4.0-rc.2.
+
+An image that is still too large after encoding is now reduced in resolution and sent. Before, the byte limit that the plugin passed to dsh was only a target. When dsh could not meet it, the request failed with `DSH attachment request bytes exceed Claude image limits`. Now the plugin passes the same value as a hard limit, which dsh meets by reducing the resolution, and also as the preferred size. The value is still the smaller of Claude's limit and dsh's own image limit, and the 8,000-pixel limit per side is unchanged.
+
+System messages are now accepted anywhere in the conversation, not only at the start. dsh 0.3 and later store each system prompt section as a separate text block and append later changes as new system messages. The plugin now combines all of them, in conversation order, into the one system prompt that Claude receives. It trims each block, skips empty blocks and puts a blank line between the rest. Before, blocks in one message were joined without a separator, and a system message after the start failed with `NONLEADING_SYSTEM_MESSAGE`. That error code is gone. When a section changes during a session, the plugin starts a new Claude query and replays the conversation to it. System content that is not text still fails with `UNSUPPORTED_SYSTEM_CONTENT`.
+
 ## 0.1.0-next.14 — 2026-12-11
 
 After a Claude account changes its plan, for example from Free to Ultra, and logs in again, verify, add and the background refresh now store the model list of the current plan. Before, Claude Code served its cached model catalog for the profile even though the cache is keyed by organisation and account but not by plan, and a headless probe returns an existing cache file as it is. An upgraded account therefore kept its old Free-plan list without Opus and Fable, so Opus was never routed to it and the pool returned `POOL_UNAVAILABLE`. Now the profile's cached catalog for that organisation is dropped before the model list is read, so Claude Code fetches the current plan's catalog. Files of other organisations, unrelated files and the `.headless-failed.json` markers are left alone. The stored format is unchanged.

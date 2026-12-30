@@ -1,6 +1,10 @@
-# Release status — 2026-12-11
+# Release status — 2026-12-30
 
-## Current candidate: 0.1.0-next.14
+## Current candidate: 0.1.0-next.15
+
+A `v0.1.0-next.15` tag on `main` publishes the CI-verified tarball to npm `next` with provenance and creates the GitHub prerelease. `latest` is unchanged. It contains the support for dsh 0.3 and 0.4, the end of support for dsh 0.2, the hard byte limit for image requests, and the combined system prompt from all system messages described in CHANGELOG.md. The merged source was checked on the maintainer Mac with dsh 0.4.0-rc.2, where a standard turn on `claude-sdk-local/opus` worked; no real-account run of this exact artifact is claimed.
+
+## Historical candidate: 0.1.0-next.14
 
 A `v0.1.0-next.14` tag on `main` publishes the CI-verified tarball to npm `next` with provenance and creates the GitHub prerelease. `latest` is unchanged. It contains the current-plan model list after a plan change and a new login, described in CHANGELOG.md. The merged source was checked on the maintainer Mac against the real primary profile; no real-account run of this exact artifact is claimed.
 
