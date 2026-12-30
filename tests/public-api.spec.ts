@@ -31,12 +31,25 @@ function isPublicMember(member: ts.Symbol): boolean {
   return (ts.getCombinedModifierFlags(declaration) & hidden) === 0
 }
 
-function describeSymbol(checker: ts.TypeChecker, exported: ts.Symbol): string {
+function describeSymbol(program: ts.Program, exported: ts.Symbol): string {
+  const checker = program.getTypeChecker()
   const target =
     exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported
   const location = target.declarations?.[0]
   if (location === undefined) return 'unknown'
-  const print = (type: ts.Type) => checker.typeToString(type, undefined, FORMAT)
+  // The fields of another package's object type are that package's contract. Ours is which type we name.
+  const isForeignObject = (type: ts.Type) =>
+    type.aliasSymbol !== undefined &&
+    type.getSymbol()?.flags === ts.SymbolFlags.TypeLiteral &&
+    (type.aliasSymbol.declarations ?? []).some((declaration) =>
+      program.isSourceFileFromExternalLibrary(declaration.getSourceFile()),
+    )
+  const print = (type: ts.Type) =>
+    checker.typeToString(
+      type,
+      undefined,
+      isForeignObject(type) ? FORMAT & ~ts.TypeFormatFlags.InTypeAlias : FORMAT,
+    )
   const members = (type: ts.Type) =>
     checker
       .getPropertiesOfType(type)
@@ -82,7 +95,7 @@ function typeSurface(): Record<string, Record<string, string>> {
       if (module === undefined) throw new Error(`cannot load ${entry}`)
       const exports = checker
         .getExportsOfModule(module)
-        .map((symbol) => [symbol.name, describeSymbol(checker, symbol)] as const)
+        .map((symbol) => [symbol.name, describeSymbol(program, symbol)] as const)
         .sort(([a], [b]) => a.localeCompare(b))
       return [entry, Object.fromEntries(exports)]
     }),

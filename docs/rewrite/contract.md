@@ -24,7 +24,7 @@ Every `file:line` below points to that baseline. A guard is written as `tests/<f
   - `public API` › `keeps the runtime export names and kinds of the package entry` compares `Object.keys(src/index.ts)` and each kind with `tests/__snapshots__/public-api.runtime.json`. That file holds 107 names.
   - `public API` › `keeps the exported type surface of the package and client entries` compares the TypeScript surface of `src/index.ts` (144 exports) and `src/client/index.ts` (3 exports: `apply`, `inject`, `Section`) with `tests/__snapshots__/public-api.types.json`.
 
-  Module paths are stripped from the type text. Moving code between files does not change the snapshot. Changing a name, kind or shape does.
+  Module paths are stripped from the type text. Moving code between files does not change the snapshot. Changing a name, kind or shape does. An object type from another package, such as the SDK `Options`, prints as its name, because its fields are that package's contract.
 - **Do not regenerate snapshots to make a rewrite pass.** A snapshot diff is a contract change, and it needs the owner's sign-off.
 - **No live claims.** Every guard listed here is a mock or unit test, so passing it is not live verification (repository `AGENTS.md`).
 
