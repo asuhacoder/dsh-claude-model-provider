@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 const WATCHED = ['@deepseek-ai/dsh', '@anthropic-ai/claude-agent-sdk', 'dsh-plugin-subscriptions']
 const LINE_PACKAGES = ['@deepseek-ai/cordis', '@deepseek-ai/schemastery']
 const TAG_PREFERENCE = ['alpha', 'next', 'latest']
-const GROUPS = ['dependencies', 'devDependencies', 'peerDependencies']
+// The candidate must run against the peer ranges that users get, so peerDependencies stays out.
+const INSTALLED_GROUPS = ['dependencies', 'devDependencies']
 
 export function followedTag(distTags, version) {
   if (distTags == null || typeof version !== 'string') return null
@@ -69,7 +70,7 @@ export function applyCandidate(manifest, tuple) {
   const sdk = tuple.packages['@anthropic-ai/claude-agent-sdk'].version
   const lines = tuple.lines ?? {}
   const next = structuredClone(manifest)
-  for (const group of GROUPS) {
+  for (const group of INSTALLED_GROUPS) {
     const deps = next[group]
     if (deps == null) continue
     for (const name of Object.keys(deps)) {
