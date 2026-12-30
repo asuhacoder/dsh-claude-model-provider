@@ -190,7 +190,7 @@ test('a followed tag that disappeared is refused', () => {
   )
 })
 
-test('candidate install pins one dsh line and leaves the input manifest alone', () => {
+test('candidate install pins one dsh line and keeps the shipped peer ranges', () => {
   const assessed = assessUpstream({ lock: lock(), packuments: packuments(), defaultBranchSha: sha })
   const source = manifest()
   const pinned = applyCandidate(source, assessed)
@@ -198,11 +198,10 @@ test('candidate install pins one dsh line and leaves the input manifest alone', 
   assert.equal(pinned.devDependencies['@deepseek-ai/dsh-timeout'], '0.2.2-alpha.2')
   assert.equal(pinned.dependencies['@deepseek-ai/schemastery'], '~3.18.6-alpha.1')
   assert.equal(pinned.devDependencies['@deepseek-ai/cordis'], '~4.0.6-alpha.1')
-  assert.equal(pinned.peerDependencies['@deepseek-ai/cordis'], '~4.0.6-alpha.1')
-  assert.equal(pinned.peerDependencies['@deepseek-ai/dsh-llm'], '0.2.2-alpha.2')
+  assert.deepEqual(pinned.peerDependencies, manifest().peerDependencies)
   assert.equal(pinned.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.286')
   assert.equal(pinned.dependencies.yaml, '2.9.0')
-  assert.equal(source.dependencies['@deepseek-ai/schemastery'], '^3.18.5 || ~3.18.6-alpha.1')
+  assert.deepEqual(source, manifest())
   assert.deepEqual(applyCandidate(pinned, assessed), pinned)
 })
 
