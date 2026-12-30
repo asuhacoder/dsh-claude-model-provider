@@ -102,11 +102,12 @@ describe('Claude rich-content encoding', () => {
       ])
       expect(attachments.readImageRequest).toHaveBeenCalledWith(
         expect.objectContaining({ mediaType }),
-        expect.objectContaining({
-          maxBytes: CLAUDE_MAX_ENCODED_IMAGE_BYTES,
+        {
           width: 1,
           height: 1,
-        }),
+          maxImageBytes: CLAUDE_MAX_ENCODED_IMAGE_BYTES,
+          imageTargetBytes: CLAUDE_MAX_ENCODED_IMAGE_BYTES,
+        },
         undefined,
       )
     },
